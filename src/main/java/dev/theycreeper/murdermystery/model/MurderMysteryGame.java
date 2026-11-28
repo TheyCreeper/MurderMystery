@@ -4,7 +4,7 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.listeners.DetectiveArrowListener;
 import dev.theycreeper.murdermystery.listeners.ItemCollectListener;
 import dev.theycreeper.murdermystery.listeners.PlayerKillListener;
-import dev.theycreeper.murdermystery.manager.PlayerStateChanger;
+import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.RechargeManager;
 import dev.theycreeper.murdermystery.utils.methodHelper;

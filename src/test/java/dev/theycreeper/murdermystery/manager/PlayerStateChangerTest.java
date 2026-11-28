@@ -2,6 +2,7 @@ package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;

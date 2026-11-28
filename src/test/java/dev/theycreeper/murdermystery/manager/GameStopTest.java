@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.commands.StopMurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;

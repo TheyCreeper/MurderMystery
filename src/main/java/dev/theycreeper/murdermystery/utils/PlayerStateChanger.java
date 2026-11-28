@@ -1,4 +1,4 @@
-package dev.theycreeper.murdermystery.manager;
+package dev.theycreeper.murdermystery.utils;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
@@ -30,6 +30,7 @@ public class PlayerStateChanger {
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setFireTicks(0);
+
     }
 
     public static void editingMode(Player p) {

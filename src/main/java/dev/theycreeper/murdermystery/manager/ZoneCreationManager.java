@@ -1,8 +1,10 @@
 package dev.theycreeper.murdermystery.manager;
 
+import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;
@@ -37,7 +39,8 @@ public class ZoneCreationManager {
                 saveZone(e.getPlayer());
             }
             case Material.RED_WOOL -> {
-                // do something to remove everything ig
+                zone = new MurderMysteryZone();
+                restorePlayer(e.getPlayer());
             }
         }
         e.setCancelled(true);
@@ -189,9 +192,9 @@ public class ZoneCreationManager {
             p.sendMessage("Could not save map: " + e.getMessage());
             return;
         }
+        restorePlayer(p);
         unloadMap(zone);
         removeDisplays();
-        PlayerStateChanger.normalMode(p, SQLHandler.getInstance().getPlayerGamemode(p.getUniqueId()));
         edittingPlayers.remove(p.getUniqueId());
         playerMode.remove(p.getUniqueId());
         zone = new MurderMysteryZone();
@@ -287,5 +290,15 @@ public class ZoneCreationManager {
 
     public MurderMysteryZone getZone() {
         return zone;
+    }
+
+    private void restorePlayer(Player player) {
+        UUID uuid = player.getUniqueId();
+        SQLHandler database = SQLHandler.getInstance();
+        PlayerStateChanger.normalMode(player, database.getPlayerGamemode(uuid));
+        Location location = database.getPlayerLocation(uuid);
+        if (!player.teleport(location)) {
+            throw new IllegalStateException("Could not return " + player.getName() + " to their saved location");
+        }
     }
 }

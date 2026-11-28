@@ -1,7 +1,7 @@
 package dev.theycreeper.murdermystery.listeners;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.manager.CurrentPlayerMenu;
+import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import org.bukkit.Location;
 import org.bukkit.Material;

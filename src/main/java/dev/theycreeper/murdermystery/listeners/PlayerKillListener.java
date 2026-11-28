@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.inventory.ItemStack;
 
 public class PlayerKillListener implements Listener {
@@ -19,6 +20,18 @@ public class PlayerKillListener implements Listener {
 
     public PlayerKillListener(MurderMysteryGame game) {
         this.game = game;
+    }
+
+    @EventHandler
+    public void onEntityDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (game.getMmPlayer(player) == null && game.getMmPlayer(player) == null) return;
+        if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
+            event.setCancelled(true);
+            player.setFallDistance(0f); // Optional: resets accumulated fall distance
+        }
     }
 
     @EventHandler(ignoreCancelled = true)

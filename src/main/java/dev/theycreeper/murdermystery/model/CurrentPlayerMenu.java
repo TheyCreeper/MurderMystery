@@ -1,4 +1,4 @@
-package dev.theycreeper.murdermystery.manager;
+package dev.theycreeper.murdermystery.model;
 
 public enum CurrentPlayerMenu {
     mainMenu,
