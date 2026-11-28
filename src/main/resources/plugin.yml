@@ -13,6 +13,10 @@ commands:
   mmnew:
     permission: murdermystery.commands.mmnew
     description: Create a new murder mystery map
+  mmedit:
+    permission: murdermystery.commands.mmedit
+    description: Edit an existing mm map
+    usage: /mmedit <map>
   party:
     description: Manage your party
     aliases: [p]

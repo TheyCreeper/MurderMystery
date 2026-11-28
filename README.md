@@ -1,5 +1,14 @@
 # MurderMystery
 
+## Map editing
+
+Use `/mmnew <map>` to create a map, or `/mmedit <map>` to edit an existing
+one. The editor displays the saved map and gold-area boundaries and loads its
+barriers. Use the menu tools to change them; green wool saves, and red wool
+cancels. Your inventory, game mode, and location are restored when editing
+ends. Only one map can be edited at a time, and games cannot start while an
+editor is active.
+
 ## Parties
 
 - `/party invite <player>` creates a party if needed and invites an online player.

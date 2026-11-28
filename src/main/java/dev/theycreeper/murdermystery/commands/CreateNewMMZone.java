@@ -16,8 +16,17 @@ public class CreateNewMMZone implements CommandExecutor {
             sender.sendMessage("Finish the current game before editing a map.");
             return true;
         }
-        String name = CommandUtils.getSanitizedArgsList(args).getFirst();
-        MurderMystery.getInstance().getZoneCreationManager().setZoneCreationMode(p, name);
-        return false;
+        var names = CommandUtils.getSanitizedArgsList(args);
+        if (names.size() != 1) {
+            sender.sendMessage("Usage: /mmnew <map>");
+            return true;
+        }
+        String name = names.getFirst();
+        try {
+            MurderMystery.getInstance().getZoneCreationManager().setZoneCreationMode(p, name);
+        } catch (IllegalStateException e) {
+            sender.sendMessage("Could not create map: " + e.getMessage());
+        }
+        return true;
     }
 }

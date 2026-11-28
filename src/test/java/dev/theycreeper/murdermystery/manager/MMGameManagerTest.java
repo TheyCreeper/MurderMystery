@@ -19,6 +19,20 @@ import static org.mockito.Mockito.*;
 
 class MMGameManagerTest {
     @Test
+    void mapEditingBlocksStartingAnyGame() {
+        MurderMystery plugin = mock(MurderMystery.class);
+        ZoneCreationManager zones = mock(ZoneCreationManager.class);
+        when(plugin.getZoneCreationManager()).thenReturn(zones);
+        when(zones.hasEditors()).thenReturn(true);
+        try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class)) {
+            instance.when(MurderMystery::getInstance).thenReturn(plugin);
+            assertThrows(IllegalStateException.class, () ->
+                    new MMGameManager().StartGame(new ArrayList<>(), new MurderMysteryZone()));
+            verify(zones, never()).loadMap(any());
+        }
+    }
+
+    @Test
     void innocentWinAnnouncesAndStopsTheMatchingGame() {
         MurderMystery plugin = mock(MurderMystery.class);
         ZoneCreationManager zones = mock(ZoneCreationManager.class);

@@ -17,7 +17,7 @@ public class MMGameManager implements Listener {
     public boolean StartGame(ArrayList<Player> p, MurderMysteryZone map) {
         if (hasActiveGame()) throw new IllegalStateException("A game is already running");
         ZoneCreationManager zones = MurderMystery.getInstance().getZoneCreationManager();
-        if (p.stream().anyMatch(player -> zones.isPlayerEditing(player.getUniqueId()))) {
+        if (zones.hasEditors()) {
             throw new IllegalStateException("Finish editing maps before starting a game");
         }
         if (!zones.loadMap(map)) return false;

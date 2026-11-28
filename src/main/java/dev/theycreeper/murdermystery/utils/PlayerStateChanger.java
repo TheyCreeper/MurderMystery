@@ -61,7 +61,7 @@ public class PlayerStateChanger {
         PushSingleMenuItem(p, Material.GOLD_INGOT, "Gold spawning areas");
         Inventory inv = p.getInventory();
         inv.setItem(1, getCustomItemName(Material.GREEN_DYE, "Add another zone"));
-        inv.setItem(2, getCustomItemName(Material.RED_CUSHION, "Remove a zone"));
+        inv.setItem(2, getCustomItemName(Material.RED_DYE, "Remove a zone"));
     }
 
     public static void PushSelectionMenu(Player p) {

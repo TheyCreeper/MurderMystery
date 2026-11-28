@@ -1,9 +1,6 @@
 package dev.theycreeper.murdermystery;
 
-import dev.theycreeper.murdermystery.commands.CreateNewMMZone;
-import dev.theycreeper.murdermystery.commands.PartyCommand;
-import dev.theycreeper.murdermystery.commands.StartMurderMystery;
-import dev.theycreeper.murdermystery.commands.StopMurderMystery;
+import dev.theycreeper.murdermystery.commands.*;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
@@ -76,7 +73,10 @@ public class MurderMystery extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         if (gameManager != null && gameManager.hasActiveGame()) gameManager.StopGame();
-        if (zoneCreationManager != null) zoneCreationManager.clearObstructionHighlights();
+        if (zoneCreationManager != null) {
+            zoneCreationManager.cancelAllEditing();
+            zoneCreationManager.clearObstructionHighlights();
+        }
         corpseManager.removeAll();
     }
 
@@ -85,6 +85,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
         Objects.requireNonNull(this.getCommand("mmstart")).setExecutor(new StartMurderMystery());
         Objects.requireNonNull(this.getCommand("mmstop")).setExecutor(new StopMurderMystery());
         Objects.requireNonNull(this.getCommand("mmnew")).setExecutor(new CreateNewMMZone());
+        Objects.requireNonNull(this.getCommand("mmedit")).setExecutor(new MMZoneEditCommand());
         Objects.requireNonNull(this.getCommand("party")).setExecutor(new PartyCommand(partyManager));
     }
 

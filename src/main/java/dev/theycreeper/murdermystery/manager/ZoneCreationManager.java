@@ -16,12 +16,13 @@ import java.util.*;
 public class ZoneCreationManager {
     private MurderMysteryZone zone = new MurderMysteryZone();
     private ArrayList<UUID> edittingPlayers = new ArrayList<>();
-    private List<BlockDisplay> blockHighlight;
+    private final Map<String, List<BlockDisplay>> highlights = new HashMap<>();
     private Map<UUID, CurrentPlayerMenu> playerMode = new HashMap<>();
     private Location tempGoldCorner1, tempGoldCorner2;
     private final Map<String, List<BlockDisplay>> obstructedDisplays = new HashMap<>();
 
     public void handleClickEvent(PlayerInteractEvent e) {
+        if (e.getItem() == null) return;
         switch (playerMode.get(e.getPlayer().getUniqueId())) {
             case CurrentPlayerMenu.mainMenu -> handleMainMenuClick(e);
             case CurrentPlayerMenu.goldZoneEdit -> handleGoldAreaClick(e);
@@ -39,8 +40,7 @@ public class ZoneCreationManager {
                 saveZone(e.getPlayer());
             }
             case Material.RED_WOOL -> {
-                zone = new MurderMysteryZone();
-                restorePlayer(e.getPlayer());
+                cancelZoneEditing(e.getPlayer());
             }
         }
         e.setCancelled(true);
@@ -57,7 +57,7 @@ public class ZoneCreationManager {
             }
             case Material.GREEN_WOOL -> {
                 removeDisplays("zone");
-                blockHighlight = BlockDisplayHelper.createDisplayHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", false);
+                addHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", false);
                 setPlayerMenu(e.getPlayer(), CurrentPlayerMenu.mainMenu);
             }
             case Material.RED_WOOL -> setPlayerMenu(e.getPlayer(), CurrentPlayerMenu.mainMenu);
@@ -79,9 +79,10 @@ public class ZoneCreationManager {
                 displayGoldZone();
             }
             case Material.RED_DYE -> {
-                assert e.getClickedBlock() != null;
-                removeGoldCornerZone(e.getClickedBlock().getLocation());
-                displayGoldZone();
+                if (e.getClickedBlock() != null) {
+                    removeGoldCornerZone(e.getClickedBlock().getLocation());
+                    displayGoldZone();
+                }
             }
             case Material.GREEN_WOOL -> {
                 displayGoldZone();
@@ -109,7 +110,7 @@ public class ZoneCreationManager {
             zone.setCorner2(location);
         }
         removeDisplays("zone");
-        blockHighlight = BlockDisplayHelper.createDisplayHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", true);
+        addHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", true);
     }
 
     private void changeCornerGold(Location location, Action action) {
@@ -119,7 +120,7 @@ public class ZoneCreationManager {
             tempGoldCorner2 = location;
         }
         removeDisplays("goldZoneTemp");
-        blockHighlight = BlockDisplayHelper.createDisplayHighlight(tempGoldCorner1, tempGoldCorner2, Color.YELLOW, "goldZoneTemp", true);
+        addHighlight(tempGoldCorner1, tempGoldCorner2, Color.YELLOW, "goldZoneTemp", true);
     }
 
     private void removeGoldCornerZone(Location loc) {
@@ -151,8 +152,19 @@ public class ZoneCreationManager {
         removeDisplays("goldZone");
         removeDisplays("goldZoneTemp");
         for (var loc : zone.getAllGoldLoc()) {
-            blockHighlight = BlockDisplayHelper.createDisplayHighlight(loc.getFirst(), loc.getSecond(), Color.YELLOW, "goldZone", false);
+            addHighlight(loc.getFirst(), loc.getSecond(), Color.YELLOW, "goldZone", false);
         }
+    }
+
+    public void showZoneDisplays() {
+        removeDisplays("zone");
+        addHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", false);
+        displayGoldZone();
+    }
+
+    private void addHighlight(Location first, Location second, Color color, String name, boolean corners) {
+        highlights.computeIfAbsent(name, ignored -> new ArrayList<>())
+                .addAll(BlockDisplayHelper.createDisplayHighlight(first, second, color, name, corners));
     }
 
     public void removeDisplays() {
@@ -162,11 +174,8 @@ public class ZoneCreationManager {
     }
 
     public void removeDisplays(String name) {
-        zone.getCorner1().getWorld()
-                .getEntitiesByClass(BlockDisplay.class)
-                .stream()
-                .filter(entity -> Objects.equals(entity.getCustomName(), name))
-                .forEach(Entity::remove);
+        List<BlockDisplay> displays = highlights.remove(name);
+        if (displays != null) displays.forEach(Entity::remove);
     }
 
     public void addOffLimitBlock(Location loc) {
@@ -178,11 +187,52 @@ public class ZoneCreationManager {
     }
 
     public void setZoneCreationMode(Player player, String mapName) {
-        // sets the inventory to set the zone
-        zone.setMapName(mapName);
-        edittingPlayers.add(player.getUniqueId());
-        PlayerStateChanger.editingMode(player);
-        setPlayerMenu(player, CurrentPlayerMenu.mainMenu);
+        if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
+        if (SQLHandler.getInstance().getMurderMysteryZones().contains(mapName)) {
+            setZoneEditMode(player, SQLHandler.getInstance().getZone(mapName));
+        } else {
+            MurderMysteryZone newZone = new MurderMysteryZone();
+            newZone.setMapName(mapName);
+            beginEditing(player, newZone);
+        }
+    }
+
+    public void setZoneEditMode(Player player, MurderMysteryZone map) {
+        if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
+        if (!loadMap(map)) {
+            throw new IllegalStateException("Barrier locations are obstructed and highlighted in red");
+        }
+        beginEditing(player, map);
+    }
+
+    private void beginEditing(Player player, MurderMysteryZone map) {
+        zone = map;
+        boolean prepared = false;
+        try {
+            PlayerStateChanger.editingMode(player);
+            prepared = true;
+            edittingPlayers.add(player.getUniqueId());
+            setPlayerMenu(player, CurrentPlayerMenu.mainMenu);
+            showZoneDisplays();
+        } catch (RuntimeException failure) {
+            if (prepared) {
+                try {
+                    restorePlayer(player);
+                } catch (RuntimeException cleanupError) {
+                    failure.addSuppressed(cleanupError);
+                }
+            }
+            try {
+                unloadMap(zone);
+                removeDisplays();
+            } catch (RuntimeException cleanupError) {
+                failure.addSuppressed(cleanupError);
+            }
+            edittingPlayers.remove(player.getUniqueId());
+            playerMode.remove(player.getUniqueId());
+            zone = new MurderMysteryZone();
+            throw failure;
+        }
     }
 
     public void saveZone(Player p) {
@@ -192,15 +242,33 @@ public class ZoneCreationManager {
             p.sendMessage("Could not save map: " + e.getMessage());
             return;
         }
-        restorePlayer(p);
+        finishEditing(p);
+        p.sendMessage("Map saved.");
+    }
+
+    public void cancelZoneEditing(Player player) {
+        if (!isPlayerEditing(player.getUniqueId())) return;
+        finishEditing(player);
+        player.sendMessage("Map editing cancelled.");
+    }
+
+    public void cancelAllEditing() {
+        for (UUID uuid : List.copyOf(edittingPlayers)) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) throw new IllegalStateException("Editor is not online: " + uuid);
+            cancelZoneEditing(player);
+        }
+    }
+
+    private void finishEditing(Player player) {
+        restorePlayer(player);
         unloadMap(zone);
         removeDisplays();
-        edittingPlayers.remove(p.getUniqueId());
-        playerMode.remove(p.getUniqueId());
+        edittingPlayers.remove(player.getUniqueId());
+        playerMode.remove(player.getUniqueId());
         zone = new MurderMysteryZone();
         tempGoldCorner1 = null;
         tempGoldCorner2 = null;
-        p.sendMessage("Map saved.");
     }
 
     // Sets the player mode in the map & sets the correct menu inventory
@@ -228,6 +296,10 @@ public class ZoneCreationManager {
 
     public boolean isPlayerEditing(UUID uuid) {
         return edittingPlayers.contains(uuid);
+    }
+
+    public boolean hasEditors() {
+        return !edittingPlayers.isEmpty();
     }
 
     public boolean loadMap(MurderMysteryZone map) {
