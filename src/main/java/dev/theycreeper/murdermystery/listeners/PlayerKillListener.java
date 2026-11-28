@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.game.MMPlayer;
 import dev.theycreeper.murdermystery.game.MurderMysteryGame;
 import dev.theycreeper.murdermystery.game.PlayerState;
 import dev.theycreeper.murdermystery.game.PlayerType;
+import dev.theycreeper.murdermystery.utils.methodHelper;
 import org.bukkit.*;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
@@ -35,15 +36,12 @@ public class PlayerKillListener implements Listener {
         if (!playersInGame(damagerPlayer, hitPlayer) ||
                 !isAlive(damagerPlayer) || !isAlive(hitPlayer) ||
                 !game.isPlayerCanKill(damagerPlayer) ||
-                !isValidWeapon(event)) {
+                !methodHelper.isValidWeapon(event)) {
             event.setCancelled(true);
             return;
         }
         event.setCancelled(true);
-        killPlayer(hitPlayer);
-        if (!game.isInnocentsLeft()) {
-            MurderMystery.getInstance().getGameManager().murdererWin(game);
-        }
+        game.killPlayer(hitPlayer);
     }
 
     private void handleArrowHit(EntityDamageByEntityEvent event, AbstractArrow arrow, Player shooter, Player target) {
@@ -62,8 +60,8 @@ public class PlayerKillListener implements Listener {
         if (hitPlayer.getPlayerType() == PlayerType.murderer) {
             MurderMystery.getInstance().getGameManager().innocentsWin(game);
         } else if (isInnocentTeam(hitPlayer.getPlayerType())) {
-            killPlayer(target);
-            killPlayer(shooter);
+            game.killPlayer(target);
+            game.killPlayer(shooter);
         }
     }
 
@@ -74,54 +72,6 @@ public class PlayerKillListener implements Listener {
     private boolean isAlive(Player player) {
         MMPlayer mmPlayer = game.getMmPlayer(player);
         return mmPlayer != null && mmPlayer.getPlayerState() == PlayerState.alive;
-    }
-
-    private void killPlayer(Player player) {
-        game.createCorpse(player);
-        game.getMmPlayer(player).setPlayerState(PlayerState.dead);
-        spectatePlayer(player);
-        player.sendTitle(
-                ChatColor.RED + "You Died!",   // Main title
-                ChatColor.GRAY + "You are now a spectator", // Subtitle (or "" / null)
-                10,                               // Fade in (ticks)
-                70,                               // Stay on screen (ticks)
-                20                                // Fade out (ticks)
-        );
-        player.getWorld().playSound(player.getLocation(), "minecraft:entity.player.hurt", 3.0F, 1.0F);
-    }
-
-    private void spectatePlayer(Player player) {
-        player.setHealth(20.0);
-        player.setFoodLevel(20);
-        player.setFireTicks(0);
-
-        player.setAllowFlight(true);
-        player.setFlying(true);
-
-        // 3. No collision (players/mobs won't push them, arrows/items pass through)
-        player.setCollidable(false);
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            online.hidePlayer(MurderMystery.getInstance(), player);
-        }
-    }
-
-    private boolean isValidWeapon(EntityDamageByEntityEvent event) {
-        Entity damager = event.getDamager();
-        ItemStack weaponUsed = null;
-
-        // 1. Direct Melee Attack (Player, Zombie, etc.)
-        if (damager instanceof LivingEntity livingDamager) {
-            EntityEquipment equipment = livingDamager.getEquipment();
-            if (equipment != null) {
-                weaponUsed = equipment.getItemInMainHand();
-            }
-        }
-        // Verify a valid item was found (empty hand returns Material.AIR)
-        if (weaponUsed != null && weaponUsed.getType() != Material.AIR) {
-            Material toolType = weaponUsed.getType();
-            return toolType == Material.STONE_SWORD;
-        }
-        return false;
     }
 
     private boolean playersInGame(Player p1, Player p2) {
