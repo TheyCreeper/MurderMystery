@@ -1,11 +1,10 @@
 package dev.theycreeper.murdermystery.listeners;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.configs.ConfigHandler;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.ItemDisplayCollideEvent;
 import org.bukkit.Material;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 

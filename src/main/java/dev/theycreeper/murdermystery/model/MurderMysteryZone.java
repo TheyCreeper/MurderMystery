@@ -1,6 +1,5 @@
-package dev.theycreeper.murdermystery.game;
+package dev.theycreeper.murdermystery.model;
 
-import dev.theycreeper.murdermystery.model.Pair;
 import org.bukkit.Color;
 import org.bukkit.Location;
 

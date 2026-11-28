@@ -1,12 +1,10 @@
-package dev.theycreeper.murdermystery.game;
+package dev.theycreeper.murdermystery.model;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.listeners.DetectiveArrowListener;
 import dev.theycreeper.murdermystery.listeners.ItemCollectListener;
 import dev.theycreeper.murdermystery.listeners.PlayerKillListener;
 import dev.theycreeper.murdermystery.manager.PlayerStateChanger;
-import dev.theycreeper.murdermystery.model.MMTimer;
-import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.RechargeManager;
 import dev.theycreeper.murdermystery.utils.methodHelper;
@@ -18,7 +16,6 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;

@@ -2,8 +2,8 @@ package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.commands.StopMurderMystery;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
-import dev.theycreeper.murdermystery.game.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;

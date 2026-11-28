@@ -4,7 +4,7 @@ import dev.theycreeper.murdermystery.commands.CreateNewMMZone;
 import dev.theycreeper.murdermystery.commands.PartyCommand;
 import dev.theycreeper.murdermystery.commands.StartMurderMystery;
 import dev.theycreeper.murdermystery.commands.StopMurderMystery;
-import dev.theycreeper.murdermystery.configs.ConfigHandler;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
@@ -13,7 +13,6 @@ import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.CollisionTask;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.NamespacedKey;
-import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 

@@ -1,8 +1,6 @@
 package dev.theycreeper.murdermystery.utils;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
-import dev.theycreeper.murdermystery.game.PlayerState;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.ChatColor;

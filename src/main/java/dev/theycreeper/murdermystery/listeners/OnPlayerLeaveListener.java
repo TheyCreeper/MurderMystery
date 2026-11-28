@@ -1,7 +1,7 @@
 package dev.theycreeper.murdermystery.listeners;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;

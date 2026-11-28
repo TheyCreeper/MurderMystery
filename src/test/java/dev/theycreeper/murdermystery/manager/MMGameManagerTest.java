@@ -1,9 +1,9 @@
 package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
-import dev.theycreeper.murdermystery.game.MurderMysteryZone;
-import dev.theycreeper.murdermystery.game.PlayerType;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.PlayerType;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;

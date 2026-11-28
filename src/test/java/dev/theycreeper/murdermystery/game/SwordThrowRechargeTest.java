@@ -2,6 +2,9 @@ package dev.theycreeper.murdermystery.game;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.PlayerState;
+import dev.theycreeper.murdermystery.model.PlayerType;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.Bukkit;

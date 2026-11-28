@@ -5,6 +5,8 @@ import dev.theycreeper.murdermystery.listeners.OnPlayerLeaveListener;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
 import dev.theycreeper.murdermystery.manager.PlayerStateChanger;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;

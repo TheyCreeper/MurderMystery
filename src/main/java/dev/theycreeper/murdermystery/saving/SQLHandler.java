@@ -1,7 +1,7 @@
 package dev.theycreeper.murdermystery.saving;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.game.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;

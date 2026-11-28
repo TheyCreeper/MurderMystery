@@ -1,20 +1,17 @@
 package dev.theycreeper.murdermystery.listeners;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.game.MMPlayer;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
-import dev.theycreeper.murdermystery.game.PlayerState;
-import dev.theycreeper.murdermystery.game.PlayerType;
+import dev.theycreeper.murdermystery.model.MMPlayer;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.PlayerState;
+import dev.theycreeper.murdermystery.model.PlayerType;
 import dev.theycreeper.murdermystery.utils.methodHelper;
 import org.bukkit.*;
 import org.bukkit.entity.AbstractArrow;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 
 public class PlayerKillListener implements Listener {

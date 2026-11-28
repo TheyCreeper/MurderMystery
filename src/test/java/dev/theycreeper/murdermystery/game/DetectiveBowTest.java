@@ -1,9 +1,12 @@
 package dev.theycreeper.murdermystery.game;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.corpse.FakePlayer;
+import dev.theycreeper.murdermystery.model.FakePlayer;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.PlayerStateChanger;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.PlayerState;
+import dev.theycreeper.murdermystery.model.PlayerType;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;

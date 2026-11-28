@@ -1,4 +1,4 @@
-package dev.theycreeper.murdermystery.corpse;
+package dev.theycreeper.murdermystery.model;
 
 import com.destroystokyo.paper.ClientOption;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;

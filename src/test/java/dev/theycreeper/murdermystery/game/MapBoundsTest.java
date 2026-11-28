@@ -1,5 +1,7 @@
 package dev.theycreeper.murdermystery.game;
 
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.event.player.PlayerMoveEvent;

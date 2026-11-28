@@ -1,9 +1,9 @@
 package dev.theycreeper.murdermystery.listeners;
 
-import dev.theycreeper.murdermystery.game.MMPlayer;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
-import dev.theycreeper.murdermystery.game.PlayerState;
-import dev.theycreeper.murdermystery.game.PlayerType;
+import dev.theycreeper.murdermystery.model.MMPlayer;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.PlayerState;
+import dev.theycreeper.murdermystery.model.PlayerType;
 import dev.theycreeper.murdermystery.utils.RechargeManager;
 import dev.theycreeper.murdermystery.utils.methodHelper;
 import org.bukkit.ChatColor;

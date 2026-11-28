@@ -1,10 +1,9 @@
 package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
-import dev.theycreeper.murdermystery.game.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import org.bukkit.entity.Player;
-import org.bukkit.ChatColor;
 import org.bukkit.event.Listener;
 
 import java.util.ArrayList;

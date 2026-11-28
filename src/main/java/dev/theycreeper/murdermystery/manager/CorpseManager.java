@@ -1,7 +1,7 @@
 
 package dev.theycreeper.murdermystery.manager;
 
-import dev.theycreeper.murdermystery.corpse.FakePlayer;
+import dev.theycreeper.murdermystery.model.FakePlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;

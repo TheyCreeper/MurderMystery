@@ -1,7 +1,6 @@
 package dev.theycreeper.murdermystery.manager;
 
-import dev.theycreeper.murdermystery.game.MurderMysteryZone;
-import dev.theycreeper.murdermystery.game.PlayerState;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.*;

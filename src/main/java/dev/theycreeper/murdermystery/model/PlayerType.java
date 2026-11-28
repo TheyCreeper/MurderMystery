@@ -1,4 +1,4 @@
-package dev.theycreeper.murdermystery.game;
+package dev.theycreeper.murdermystery.model;
 
 public enum PlayerType {
     innocent,

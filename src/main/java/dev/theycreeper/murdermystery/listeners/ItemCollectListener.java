@@ -1,18 +1,15 @@
 package dev.theycreeper.murdermystery.listeners;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.configs.ConfigHandler;
-import dev.theycreeper.murdermystery.game.MurderMysteryGame;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import org.bukkit.Material;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.ItemType;
 
 public class ItemCollectListener implements Listener {
     MurderMysteryGame game;

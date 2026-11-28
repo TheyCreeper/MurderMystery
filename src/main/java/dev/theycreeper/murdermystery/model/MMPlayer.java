@@ -1,4 +1,4 @@
-package dev.theycreeper.murdermystery.game;
+package dev.theycreeper.murdermystery.model;
 
 import org.bukkit.entity.Player;
 

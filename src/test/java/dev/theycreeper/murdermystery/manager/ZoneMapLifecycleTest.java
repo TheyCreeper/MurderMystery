@@ -1,6 +1,6 @@
 package dev.theycreeper.murdermystery.manager;
 
-import dev.theycreeper.murdermystery.game.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;

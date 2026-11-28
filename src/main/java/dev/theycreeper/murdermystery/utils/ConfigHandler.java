@@ -1,4 +1,4 @@
-package dev.theycreeper.murdermystery.configs;
+package dev.theycreeper.murdermystery.utils;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import org.bukkit.configuration.file.FileConfiguration;
