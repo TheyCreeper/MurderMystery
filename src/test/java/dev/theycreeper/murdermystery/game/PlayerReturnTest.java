@@ -1,7 +1,6 @@
 package dev.theycreeper.murdermystery.game;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.listeners.LocationMoveListener;
 import dev.theycreeper.murdermystery.listeners.OnPlayerLeaveListener;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
@@ -44,13 +43,13 @@ class PlayerReturnTest {
     void detectiveQuitRestoresOnceAndDropsBowAtGameLocation() {
         try (Fixture f = new Fixture()) {
             f.game.setDetective(f.player);
-            doNothing().when(f.game).createDetectiveBow(any(Location.class));
+            doNothing().when(f.game).createDetectiveBow(any(Location.class), f.player.getUniqueId());
             PlayerQuitEvent event = mock(PlayerQuitEvent.class);
             when(event.getPlayer()).thenReturn(f.player);
             new OnPlayerLeaveListener().onPlayerLeave(event);
 
             verify(f.player).teleport(f.savedLocation);
-            verify(f.game).createDetectiveBow(f.gameLocation);
+            verify(f.game).createDetectiveBow(f.gameLocation, f.player.getUniqueId());
             assertNull(f.game.getMmPlayer(f.player));
             f.game.EndGame();
             f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE), times(1));
@@ -118,10 +117,6 @@ class PlayerReturnTest {
             when(manager.getPlayerGame(player)).thenReturn(game);
             when(move.getPlayer()).thenReturn(player);
             when(move.getTo()).thenReturn(savedLocation);
-            when(player.teleport(any(Location.class))).thenAnswer(invocation -> {
-                new LocationMoveListener().onPlayerTouchBow(move);
-                return true;
-            });
             game.addPlayer(player);
         }
 

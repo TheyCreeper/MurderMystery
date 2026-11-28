@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.game.MMPlayer;
 import dev.theycreeper.murdermystery.game.MurderMysteryGame;
 import dev.theycreeper.murdermystery.game.PlayerState;
 import dev.theycreeper.murdermystery.game.PlayerType;
+import dev.theycreeper.murdermystery.utils.RechargeManager;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.Bukkit;
@@ -153,6 +154,41 @@ class DetectiveArrowListenerTest {
             for (int i = 0; i < 5; i++) f.timers.getFirst().run();
             verify(f.player.getWorld()).dropItemNaturally(f.player.getLocation(), leftover);
             verify(f.player).sendMessage("Your inventory is full, so your arrow was dropped.");
+        }
+    }
+
+    @Test
+    void anotherAbilityCanUseItsOwnDurationAndCallbacks() {
+        try (Fixture f = new Fixture()) {
+            List<Integer> countdown = new ArrayList<>();
+            List<String> completed = new ArrayList<>();
+            RechargeManager sword = new RechargeManager(player -> true,
+                    (player, seconds) -> countdown.add(seconds),
+                    player -> completed.add("sword"), player -> completed.add("ready"));
+
+            f.listener.onBowShot(f.shot);
+            sword.start(f.player, 2);
+            Runnable timer = f.timers.get(1);
+            assertEquals(List.of(2), countdown);
+            timer.run();
+            assertEquals(List.of(2, 1), countdown);
+            assertTrue(completed.isEmpty());
+            timer.run();
+            assertEquals(List.of("sword", "ready"), completed);
+            verify(f.tasks.get(1)).cancel();
+            verify(f.tasks.getFirst(), never()).cancel();
+            verify(f.inventory, never()).addItem(any(ItemStack.class));
+        }
+    }
+
+    @Test
+    void rechargeRejectsNonPositiveDurations() {
+        try (Fixture f = new Fixture()) {
+            RechargeManager recharge = new RechargeManager(player -> true, (player, seconds) -> {},
+                    player -> {}, player -> {});
+            assertThrows(IllegalArgumentException.class, () -> recharge.start(f.player, 0));
+            assertThrows(IllegalArgumentException.class, () -> recharge.start(f.player, -1));
+            assertTrue(f.timers.isEmpty());
         }
     }
 

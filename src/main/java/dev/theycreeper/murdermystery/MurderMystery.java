@@ -5,16 +5,15 @@ import dev.theycreeper.murdermystery.commands.PartyCommand;
 import dev.theycreeper.murdermystery.commands.StartMurderMystery;
 import dev.theycreeper.murdermystery.commands.StopMurderMystery;
 import dev.theycreeper.murdermystery.configs.ConfigHandler;
-import dev.theycreeper.murdermystery.listeners.BlockPlaceListener;
-import dev.theycreeper.murdermystery.listeners.ItemUsedListener;
-import dev.theycreeper.murdermystery.listeners.LocationMoveListener;
-import dev.theycreeper.murdermystery.listeners.OnPlayerLeaveListener;
+import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
 import dev.theycreeper.murdermystery.manager.PartyManager;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
+import dev.theycreeper.murdermystery.model.CollisionTask;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
-import org.bukkit.block.Block;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -28,12 +27,13 @@ public class MurderMystery extends JavaPlugin implements Listener {
     private ZoneCreationManager zoneCreationManager;
     private ItemUsedListener itemUsedListener;
     private BlockPlaceListener blockPlaceListener;
-    private LocationMoveListener locationMoveListener;
     private OnPlayerLeaveListener playerLeaveListener;
+    private ItemDisplayCollideListener itemDisplayCollideListener;
     public static MurderMystery getInstance() {
         return instance;
     }
-
+    public static NamespacedKey CREATOR_KEY;
+    public static NamespacedKey DETECTIVE_BOW_KEY;
     public MMGameManager getGameManager() {
         return gameManager;
     }
@@ -56,13 +56,16 @@ public class MurderMystery extends JavaPlugin implements Listener {
         partyManager = new PartyManager();
         corpseManager = new CorpseManager(this);
         zoneCreationManager = new ZoneCreationManager();
-        locationMoveListener = new LocationMoveListener();
         playerLeaveListener = new OnPlayerLeaveListener();
+        itemDisplayCollideListener = new ItemDisplayCollideListener();
         getServer().getPluginManager().registerEvents(itemUsedListener, this);
         getServer().getPluginManager().registerEvents(blockPlaceListener, this);
         getServer().getPluginManager().registerEvents(partyManager, this);
-        getServer().getPluginManager().registerEvents(locationMoveListener, this);
         getServer().getPluginManager().registerEvents(playerLeaveListener, this);
+        getServer().getPluginManager().registerEvents(itemDisplayCollideListener, this);
+        CREATOR_KEY = new NamespacedKey(this, "item_display_creator");
+        DETECTIVE_BOW_KEY = new NamespacedKey(this, "detective_bow");
+        new CollisionTask(this, 1L);
         saveDefaultConfig();
         registerCommands();
         handleConfig();

@@ -1,1 +1,3 @@
 min-gold-for-bow: 10
+allowed-materials:
+  - stone_sword

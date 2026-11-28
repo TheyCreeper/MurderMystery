@@ -8,6 +8,8 @@ import dev.theycreeper.murdermystery.manager.PlayerStateChanger;
 import dev.theycreeper.murdermystery.model.MMTimer;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.RechargeManager;
+import dev.theycreeper.murdermystery.utils.methodHelper;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Display;
@@ -16,12 +18,17 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scoreboard.*;
 import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -51,7 +58,10 @@ public class MurderMysteryGame implements Listener {
     private ItemDisplay droppedBow;
     private final DetectiveArrowListener detectiveArrowListener = new DetectiveArrowListener(this);
     private ArrayList<Item> goldItem = new ArrayList<>();
-
+    private final RechargeManager throwRecharge = new RechargeManager(this::isPlayerCanThrow,
+            (player, seconds) -> methodHelper.sendActionBar(player,
+                    ChatColor.GRAY + "Throw recharging: " + ChatColor.YELLOW + seconds + "s"),
+            player -> methodHelper.sendActionBar(player, ChatColor.GREEN + "Throw ready!"), player -> {});
     public MurderMysteryGame(MurderMysteryZone zone) {
         eventListeners.add(new ItemCollectListener(this));
         eventListeners.add(new PlayerKillListener(this));
@@ -126,6 +136,7 @@ public class MurderMysteryGame implements Listener {
     public void removePlayer(Player player) {
         MMPlayer mmPlayer = getMmPlayer(player);
         if (mmPlayer == null) throw new IllegalStateException("Player is not in this game");
+        throwRecharge.cancelPlayer(player.getUniqueId());
         Location gameLocation = player.getLocation();
         RuntimeException failure = null;
         try {
@@ -138,7 +149,7 @@ public class MurderMysteryGame implements Listener {
             try {
                 if (mmPlayer.getPlayerState() == PlayerState.alive
                         && mmPlayer.getPlayerType() == PlayerType.detective) {
-                    createDetectiveBow(gameLocation);
+                    createDetectiveBow(gameLocation, mmPlayer.getPlayer().getUniqueId());
                 } else if (mmPlayer.getPlayerState() == PlayerState.alive
                         && mmPlayer.getPlayerType() == PlayerType.murderer) {
                     MurderMystery.getInstance().getGameManager().innocentsWin(this);
@@ -175,30 +186,25 @@ public class MurderMysteryGame implements Listener {
         return playerList.size();
     }
 
-    public void createDetectiveBow(Location loc) {
-        droppedBow = spawnDetectiveBow(loc);
+    public void createDetectiveBow(Location loc, UUID playerId) {
+        droppedBow = spawnDetectiveBow(loc, playerId);
     }
 
-    public void removeDetectiveBow() {
+    private void removeDetectiveBow() {
         if (droppedBow != null) {
             droppedBow.remove();
             droppedBow = null;
         }
     }
 
-    public void giveBowIfLocValid(Player p) {
-        if (droppedBow == null || !droppedBow.isValid()) return;
-        if (getPlayerType(p) == PlayerType.murderer) return;
-        if (getPlayerState(p) == PlayerState.dead) return;
-
-        Location bowLoc = droppedBow.getLocation();
-
-        if (Math.abs(p.getLocation().getY() - bowLoc.getY()) <= 5 &&
-                Math.abs(p.getLocation().getX() - bowLoc.getX()) <= 1 &&
-                Math.abs(p.getLocation().getZ() - bowLoc.getZ()) <= 1) {
-            setDetective(p, false);
-            removeDetectiveBow();
-        }
+    public boolean giveBowIfLocValid(Player p, ItemDisplay bow) {
+        MMPlayer player = getMmPlayer(p);
+        if (droppedBow == null || !droppedBow.equals(bow) || player == null
+                || player.getPlayerState() != PlayerState.alive
+                || player.getPlayerType() != PlayerType.innocent) return false;
+        setDetective(p, false);
+        removeDetectiveBow();
+        return true;
     }
 
     // utils
@@ -221,6 +227,10 @@ public class MurderMysteryGame implements Listener {
                 pt == PlayerType.survivor;
     }
 
+    private boolean isPlayerCanThrow(Player p) {
+        MMPlayer player = getMmPlayer(p);
+        return player != null && player.getPlayerState() == PlayerState.alive && isPlayerCanKill(p);
+    }
 
     public boolean isInnocentsLeft() {
         for (MMPlayer mmPlayer : playerList) {
@@ -228,6 +238,45 @@ public class MurderMysteryGame implements Listener {
                 return true;
         }
         return false;
+    }
+
+    public void killPlayer(Player player) {
+        MMPlayer mmPlayer = getMmPlayer(player);
+        if (mmPlayer == null || mmPlayer.getPlayerState() != PlayerState.alive) return;
+        createCorpse(player);
+        mmPlayer.setPlayerState(PlayerState.dead);
+        if (mmPlayer.getPlayerType() == PlayerType.detective) {
+            mmPlayer.setPlayerType(PlayerType.innocent);
+            player.getInventory().remove(Material.BOW);
+            player.getInventory().remove(Material.ARROW);
+        }
+        spectatePlayer(player);
+        player.sendTitle(
+                ChatColor.RED + "You Died!",   // Main title
+                ChatColor.GRAY + "You are now a spectator", // Subtitle (or "" / null)
+                10,                               // Fade in (ticks)
+                70,                               // Stay on screen (ticks)
+                20                                // Fade out (ticks)
+        );
+        player.getWorld().playSound(player.getLocation(), "minecraft:entity.player.hurt", 3.0F, 1.0F);
+        if (!isInnocentsLeft()) {
+            MurderMystery.getInstance().getGameManager().murdererWin(this);
+        }
+    }
+
+    private void spectatePlayer(Player player) {
+        player.setHealth(20.0);
+        player.setFoodLevel(20);
+        player.setFireTicks(0);
+
+        player.setAllowFlight(true);
+        player.setFlying(true);
+
+        // 3. No collision (players/mobs won't push them, arrows/items pass through)
+        player.setCollidable(false);
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            online.hidePlayer(MurderMystery.getInstance(), player);
+        }
     }
 
     public void innocentsWin() {
@@ -262,6 +311,7 @@ public class MurderMysteryGame implements Listener {
         startTicker();
     }
 
+    // teleports the players at a random spawn in the map
     private void teleportPlayersSpawn() {
         if (playerList.isEmpty()) return;
         Location corner1 = zone.getCorner1();
@@ -359,12 +409,13 @@ public class MurderMysteryGame implements Listener {
 
     public void createCorpse(Player player) {
         MMPlayer mmPlayer = getMmPlayer(player);
-        if (mmPlayer.getPlayerType() == PlayerType.detective) createDetectiveBow(player.getLocation());
+        if (mmPlayer.getPlayerType() == PlayerType.detective) createDetectiveBow(player.getLocation(), player.getUniqueId());
         corpses.add(MurderMystery.getInstance().getCorpseManager().spawn(player).getUuid());
     }
 
     public void EndGame() {
         detectiveArrowListener.cancelAll();
+        throwRecharge.cancelAll();
         RuntimeException failure = null;
         for (MMPlayer mmPlayer : playerList) {
             Player player = mmPlayer.getPlayer();
@@ -377,6 +428,7 @@ public class MurderMysteryGame implements Listener {
                 else failure.addSuppressed(e);
             }
         }
+        goldItem.forEach(Item::remove);
         eventListeners.forEach(HandlerList::unregisterAll);
         corpses.forEach(MurderMystery.getInstance().getCorpseManager()::remove);
         corpses.clear();
@@ -430,8 +482,12 @@ public class MurderMysteryGame implements Listener {
                 // Tick the timer
                 mmTimer.tick();
                 // Tick the scoreboards
+                boolean detectiveAlive = playerList.stream().anyMatch(player ->
+                        player.getPlayerType() == PlayerType.detective
+                                && player.getPlayerState() == PlayerState.alive);
+                String detectiveState = detectiveAlive ? "Alive" : droppedBow != null ? "Bow dropped" : "Dead";
                 for (MMPlayer mmPlayer : playerList) {
-                    setScoreboard(mmPlayer, playersLeft, mmTimer.toString(), "Alive", zone.getMapName());
+                    setScoreboard(mmPlayer, playersLeft, mmTimer.toString(), detectiveState, zone.getMapName());
                 }
                 // Tick the gold
                 tickGold();
@@ -483,7 +539,7 @@ public class MurderMysteryGame implements Listener {
         p.getPlayer().setScoreboard(board);
     }
 
-    public ItemDisplay spawnDetectiveBow(Location corpseLocation) {
+    public ItemDisplay spawnDetectiveBow(Location corpseLocation, UUID playerId) {
         Location bowLocation = corpseLocation.clone().add(0, 1, 0);
 
         return bowLocation.getWorld().spawn(
@@ -491,7 +547,14 @@ public class MurderMysteryGame implements Listener {
                 ItemDisplay.class,
                 bow -> {
                     bow.setItemStack(new ItemStack(Material.BOW));
-
+                    bow.getPersistentDataContainer().set(
+                            MurderMystery.CREATOR_KEY,
+                            PersistentDataType.STRING,
+                            playerId.toString()
+                    );
+                    bow.getPersistentDataContainer().set(
+                            MurderMystery.DETECTIVE_BOW_KEY, PersistentDataType.BYTE, (byte) 1
+                    );
                     animateBow(bow);
                     bow.setGravity(false);
                     bow.setInvulnerable(true);
@@ -595,6 +658,65 @@ public class MurderMysteryGame implements Listener {
                 corner1.getY() + 1,
                 z
         );
+    }
+
+    // handles sword throws from the player
+    public void handleSwordThrow(PlayerInteractEvent e) {
+        Player player = e.getPlayer();
+        ItemStack item = e.getItem();
+        if (!isPlayerCanThrow(player) || throwRecharge.isRecharging(player.getUniqueId())
+                || item == null || item.getType() != Material.STONE_SWORD) return;
+        throwItem(player, item);
+        throwRecharge.start(player, 1);
+    }
+
+    private void throwItem(Player player, ItemStack item) {
+        ItemStack throwItem = item.clone();
+        throwItem.setAmount(1);
+
+        Location start = player.getEyeLocation();
+        Vector direction = start.getDirection().normalize();
+
+        ItemDisplay sword = player.getWorld().spawn(
+                start,
+                ItemDisplay.class
+        );
+
+        sword.getPersistentDataContainer().set(
+                MurderMystery.CREATOR_KEY,
+                PersistentDataType.STRING,
+                player.getUniqueId().toString()
+        );
+        sword.setItemStack(throwItem);
+        sword.setItemDisplayTransform(
+                ItemDisplay.ItemDisplayTransform.FIXED
+        );
+
+        sword.setTransformation(new Transformation(
+                new Vector3f(),
+                new Quaternionf().rotationAxis((float) Math.toRadians(135), 90f, 50f, 90f),
+                new Vector3f(1, 1, 1),
+                new Quaternionf()
+        ));
+        sword.setTeleportDuration(1);
+        new BukkitRunnable() {
+            int ticks = 0;
+
+            @Override
+            public void run() {
+                if (!sword.isValid() || ticks++ >= 100) {
+                    sword.remove();
+                    cancel();
+                    return;
+                }
+
+                sword.teleport(
+                        sword.getLocation().add(
+                                direction.clone().multiply(1)
+                        )
+                );
+            }
+        }.runTaskTimer(MurderMystery.getInstance(), 0L, 1L);
     }
 
     public boolean isGoingOutOfBounds(PlayerMoveEvent event) {
