@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.saving;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -122,6 +123,28 @@ public class SQLHandler {
             statement.execute("""
                     CREATE INDEX IF NOT EXISTS "idx_items_owner_type"
                     ON "inventory_item" ("uuid")""");
+            if (ConfigHandler.getInstance().isUsingMysql()) {
+                statement.execute("""
+                    CREATE TABLE IF NOT EXISTS "map" (
+                        "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+                        "origin_corner_1" INTEGER NOT NULL,
+                        "origin_corner_1" INTEGER NOT NULL,
+                        "dest_corner_1" INTEGER NOT NULL,
+                        "dest_corner_2" INTEGER NOT NULL,
+                        "map_id" INTEGER NOT NULL
+                        FOREIGN KEY("origin_corner_1") REFERENCES "location"("id")
+                        FOREIGN KEY("origin_corner_2") REFERENCES "location"("id")
+                        FOREIGN KEY("map_id") REFERENCES "mm_map"("id")
+                    )""");
+                statement.execute("""
+                    CREATE TABLE IF NOT EXISTS "location" (
+                        "id" INTEGER NOT NULL UNIQUE,
+                        "x" REAL NOT NULL,
+                        "y" REAL NOT NULL,
+                        "z" REAL NOT NULL,
+                        PRIMARY KEY("id" AUTOINCREMENT)
+                    );""");
+            }
             addColumnIfMissing(statement, "location", "world", "TEXT");
             addColumnIfMissing(statement, "location", "yaw", "REAL NOT NULL DEFAULT 0");
             addColumnIfMissing(statement, "location", "pitch", "REAL NOT NULL DEFAULT 0");
@@ -273,10 +296,10 @@ public class SQLHandler {
                         }
                     }
                     try (PreparedStatement cleanup = database.prepareStatement("""
-                                DELETE FROM location WHERE id = ? AND id NOT IN (
-                                    SELECT corner1 FROM map_zone UNION SELECT corner2 FROM map_zone
-                                    UNION SELECT corner1 FROM map_gold UNION SELECT corner2 FROM map_gold
-                                    UNION SELECT coordinate_id FROM mm_offlimit)""")) {
+                            DELETE FROM location WHERE id = ? AND id NOT IN (
+                                SELECT corner1 FROM map_zone UNION SELECT corner2 FROM map_zone
+                                UNION SELECT corner1 FROM map_gold UNION SELECT corner2 FROM map_gold
+                                UNION SELECT coordinate_id FROM mm_offlimit)""")) {
                         for (long id : oldLocations) {
                             cleanup.setLong(1, id);
                             cleanup.addBatch();
@@ -453,8 +476,8 @@ public class SQLHandler {
             try {
                 database.setAutoCommit(false);
                 try (PreparedStatement ensurePlayer = database.prepareStatement(
-                             "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) "
-                                     + "ON CONFLICT(uuid) DO UPDATE SET realname = excluded.realname, gamemode = excluded.gamemode");
+                        "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) "
+                                + "ON CONFLICT(uuid) DO UPDATE SET realname = excluded.realname, gamemode = excluded.gamemode");
                      PreparedStatement deleteInventory = database.prepareStatement(
                              "DELETE FROM inventory_item WHERE uuid = ?");
                      PreparedStatement insertItem = database.prepareStatement(
@@ -508,6 +531,10 @@ public class SQLHandler {
     }
 
     private Connection sqlOrSqlLite() throws SQLException {
-        return DriverManager.getConnection("jdbc:sqlite:" + MurderMystery.getInstance().getDataFolder() + "/homes.db");
+        if (ConfigHandler.getInstance().isUsingMysql()) {
+            return DriverManager.getConnection("jdbc:mysql://" + ConfigHandler.getInstance().getIp() + "/" + ConfigHandler.getInstance().getName(), ConfigHandler.getInstance().getUsername(), ConfigHandler.getInstance().getPassword());
+        } else {
+            return DriverManager.getConnection("jdbc:sqlite:" + MurderMystery.getInstance().getDataFolder() + "/homes.db");
+        }
     }
 }

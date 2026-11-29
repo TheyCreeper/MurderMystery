@@ -25,11 +25,14 @@ public class MurderMystery extends JavaPlugin implements Listener {
     private BlockPlaceListener blockPlaceListener;
     private OnPlayerLeaveListener playerLeaveListener;
     private ItemDisplayCollideListener itemDisplayCollideListener;
+
     public static MurderMystery getInstance() {
         return instance;
     }
+
     public static NamespacedKey CREATOR_KEY;
     public static NamespacedKey DETECTIVE_BOW_KEY;
+
     public MMGameManager getGameManager() {
         return gameManager;
     }
@@ -41,7 +44,10 @@ public class MurderMystery extends JavaPlugin implements Listener {
     public CorpseManager getCorpseManager() {
         return corpseManager;
     }
-    public ZoneCreationManager getZoneCreationManager() { return zoneCreationManager; }
+
+    public ZoneCreationManager getZoneCreationManager() {
+        return zoneCreationManager;
+    }
 
     @Override
     public void onEnable() {

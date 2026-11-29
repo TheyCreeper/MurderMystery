@@ -9,8 +9,10 @@ public class ConfigHandler {
 
     private static ConfigHandler instance;
 
-    private int minGoldForBow;
     private List<String> allowedMaterials;
+    private int minGoldForBow;
+    private boolean mysql;
+    private String ip, name, username, password;
 
     public static ConfigHandler getInstance() {
         if (instance == null) instance = new ConfigHandler();
@@ -23,10 +25,38 @@ public class ConfigHandler {
         List<String> blockList = config.getStringList("blacklisted-blocks");
         minGoldForBow = config.getInt("min-gold-for-bow", 10);
         allowedMaterials = config.getStringList("allowed-materials");
+        mysql = config.getBoolean("mysql.enabled", false);
+        ip = config.getString("mysql.ip");
+        name = config.getString("mysql.name");
+        username = config.getString("mysql.username");
+        password = config.getString("mysql.password");
     }
 
     public int getMinGoldForBow() {
         return minGoldForBow;
     }
-    public List<String> getAllowedMaterials() { return allowedMaterials; }
+
+    public List<String> getAllowedMaterials() {
+        return allowedMaterials;
+    }
+
+    public String getIp() {
+        return ip;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public boolean isUsingMysql() {
+        return mysql;
+    }
 }
