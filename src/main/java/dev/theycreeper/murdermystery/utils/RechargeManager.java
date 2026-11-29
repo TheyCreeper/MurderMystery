@@ -72,6 +72,7 @@ public class RechargeManager {
         }
 
         List<Recharge> recharges = pending.get(player.getUniqueId());
+        if (recharges == null) return;
         boolean first = recharges.getFirst() == recharge;
         if (--recharge.secondsLeft == 0) {
             recharge.task.cancel();

@@ -42,109 +42,126 @@ public class SQLHandler {
 
     public void init() {
         try (Statement statement = getConnection().createStatement()) {
+
+            boolean mysql = ConfigHandler.getInstance().isUsingMysql();
+
+            String autoIncrement = mysql ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT";
+
+            String real = mysql ? "DOUBLE" : "REAL";
+
+            String engine = mysql ? " ENGINE=InnoDB" : "";
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "player" (
-                        "uuid" TEXT NOT NULL PRIMARY KEY,
-                        "realname" TEXT,
-                        "gamemode" TEXT
-                    )""");
+                    CREATE TABLE IF NOT EXISTS player (
+                        uuid VARCHAR(36) NOT NULL PRIMARY KEY,
+                        realname TEXT,
+                        gamemode TEXT
+                    )""" + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "inventory_item" (
-                        "id" INTEGER PRIMARY KEY AUTOINCREMENT,
-                        "uuid" TEXT NOT NULL,
-                        "slot" INTEGER NOT NULL,
-                        "material" TEXT NOT NULL,
-                        "amount" INTEGER NOT NULL DEFAULT 1,
-                        "item_data" BLOB NOT NULL,
-                        FOREIGN KEY("uuid") REFERENCES "player"("uuid")
-                    )""");
+                    CREATE TABLE IF NOT EXISTS location (
+                        id %s,
+                        x %s NOT NULL,
+                        y %s NOT NULL,
+                        z %s NOT NULL,
+                        world TEXT,
+                        yaw %s NOT NULL DEFAULT 0,
+                        pitch %s NOT NULL DEFAULT 0
+                    )""".formatted(autoIncrement, real, real, real, real, real) + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "player_location" (
-                        "uuid" TEXT NOT NULL PRIMARY KEY,
-                        "world" TEXT NOT NULL,
-                        "x" REAL NOT NULL,
-                        "y" REAL NOT NULL,
-                        "z" REAL NOT NULL,
-                        "yaw" REAL NOT NULL,
-                        "pitch" REAL NOT NULL
-                    )""");
+                    CREATE TABLE IF NOT EXISTS mm_map (
+                        id %s,
+                        name TEXT NOT NULL
+                    )""".formatted(autoIncrement) + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "location" (
-                        "id" INTEGER NOT NULL UNIQUE,
-                        "x" REAL NOT NULL,
-                        "y" REAL NOT NULL,
-                        "z" REAL NOT NULL,
-                        "world" TEXT,
-                        "yaw" REAL NOT NULL DEFAULT 0,
-                        "pitch" REAL NOT NULL DEFAULT 0,
-                        PRIMARY KEY("id" AUTOINCREMENT)
-                    );""");
+                    CREATE TABLE IF NOT EXISTS inventory_item (
+                        id %s,
+                        uuid VARCHAR(36) NOT NULL,
+                        slot INTEGER NOT NULL,
+                        material TEXT NOT NULL,
+                        amount INTEGER NOT NULL DEFAULT 1,
+                        item_data BLOB NOT NULL,
+                        FOREIGN KEY(uuid) REFERENCES player(uuid)
+                    )""".formatted(autoIncrement) + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "map_gold" (
-                        "id" INTEGER NOT NULL UNIQUE,
-                        "corner1" INTEGER NOT NULL,
-                        "corner2" INTEGER NOT NULL,
-                        "map_id" INTEGER,
-                        PRIMARY KEY("id" AUTOINCREMENT),
-                        FOREIGN KEY("corner1") REFERENCES "location"("id"),
-                        FOREIGN KEY("corner2") REFERENCES "location"("id"),
-                        FOREIGN KEY("map_id") REFERENCES "mm_map"("id")
-                    );
-                    """);
+                    CREATE TABLE IF NOT EXISTS player_location (
+                        uuid VARCHAR(36) NOT NULL PRIMARY KEY,
+                        world TEXT NOT NULL,
+                        x %s NOT NULL,
+                        y %s NOT NULL,
+                        z %s NOT NULL,
+                        yaw %s NOT NULL,
+                        pitch %s NOT NULL
+                    )""".formatted(real, real, real, real, real) + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "map_zone" (
-                        "id" INTEGER NOT NULL UNIQUE,
-                        "corner1" INTEGER NOT NULL,
-                        "corner2" INTEGER NOT NULL,
-                        "map_id" INTEGER,
-                        PRIMARY KEY("id" AUTOINCREMENT),
-                        FOREIGN KEY("corner1") REFERENCES "location"("id"),
-                        FOREIGN KEY("corner2") REFERENCES "location"("id"),
-                        FOREIGN KEY("map_id") REFERENCES "mm_map"("id")
-                    );
-                    """);
+                    CREATE TABLE IF NOT EXISTS map_gold (
+                        id %s,
+                        corner1 INTEGER NOT NULL,
+                        corner2 INTEGER NOT NULL,
+                        map_id INTEGER,
+                        FOREIGN KEY(corner1) REFERENCES location(id),
+                        FOREIGN KEY(corner2) REFERENCES location(id),
+                        FOREIGN KEY(map_id) REFERENCES mm_map(id)
+                    )""".formatted(autoIncrement) + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "mm_map" (
-                        "id" INTEGER NOT NULL UNIQUE,
-                        "name" TEXT NOT NULL,
-                        PRIMARY KEY("id" AUTOINCREMENT)
-                    );
-                    """);
+                    CREATE TABLE IF NOT EXISTS map_zone (
+                        id %s,
+                        corner1 INTEGER NOT NULL,
+                        corner2 INTEGER NOT NULL,
+                        map_id INTEGER,
+                        FOREIGN KEY(corner1) REFERENCES location(id),
+                        FOREIGN KEY(corner2) REFERENCES location(id),
+                        FOREIGN KEY(map_id) REFERENCES mm_map(id)
+                    )""".formatted(autoIncrement) + engine);
+
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "mm_offlimit" (
-                        "id" INTEGER NOT NULL UNIQUE,
-                        "map_id" INTEGER NOT NULL,
-                        "coordinate_id" INTEGER NOT NULL,
-                        PRIMARY KEY("id" AUTOINCREMENT),
-                        FOREIGN KEY("coordinate_id") REFERENCES "location"("id"),
-                        FOREIGN KEY("map_id") REFERENCES "mm_map"("id")
-                    );
-                    """);
+                    CREATE TABLE IF NOT EXISTS mm_offlimit (
+                        id %s,
+                        map_id INTEGER NOT NULL,
+                        coordinate_id INTEGER NOT NULL,
+                        FOREIGN KEY(coordinate_id) REFERENCES location(id),
+                        FOREIGN KEY(map_id) REFERENCES mm_map(id)
+                    )""".formatted(autoIncrement) + engine);
+
             statement.execute("""
-                    CREATE INDEX IF NOT EXISTS "idx_items_owner_type"
-                    ON "inventory_item" ("uuid")""");
-            if (ConfigHandler.getInstance().isUsingMysql()) {
-                statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "map" (
-                        "id" INTEGER PRIMARY KEY AUTOINCREMENT,
-                        "origin_corner_1" INTEGER NOT NULL,
-                        "origin_corner_1" INTEGER NOT NULL,
-                        "dest_corner_1" INTEGER NOT NULL,
-                        "dest_corner_2" INTEGER NOT NULL,
-                        "map_id" INTEGER NOT NULL
-                        FOREIGN KEY("origin_corner_1") REFERENCES "location"("id")
-                        FOREIGN KEY("origin_corner_2") REFERENCES "location"("id")
-                        FOREIGN KEY("map_id") REFERENCES "mm_map"("id")
-                    )""");
-                statement.execute("""
-                    CREATE TABLE IF NOT EXISTS "location" (
-                        "id" INTEGER NOT NULL UNIQUE,
-                        "x" REAL NOT NULL,
-                        "y" REAL NOT NULL,
-                        "z" REAL NOT NULL,
-                        PRIMARY KEY("id" AUTOINCREMENT)
-                    );""");
+                    CREATE TABLE IF NOT EXISTS map (
+                        id %s,
+                        origin_corner_1 INTEGER NOT NULL,
+                        origin_corner_2 INTEGER NOT NULL,
+                        dest_corner_1 INTEGER NOT NULL,
+                        dest_corner_2 INTEGER NOT NULL,
+                        map_id INTEGER NOT NULL,
+                        FOREIGN KEY(origin_corner_1) REFERENCES location(id),
+                        FOREIGN KEY(origin_corner_2) REFERENCES location(id),
+                        FOREIGN KEY(dest_corner_1) REFERENCES location(id),
+                        FOREIGN KEY(dest_corner_2) REFERENCES location(id),
+                        FOREIGN KEY(map_id) REFERENCES mm_map(id)
+                    )""".formatted(autoIncrement) + engine);
+
+            // Create index if it doesn't already exist
+            boolean indexExists = false;
+
+            try (ResultSet indexes = statement.getConnection().getMetaData().getIndexInfo(null, null, "inventory_item", false, false)) {
+
+                while (indexes.next()) {
+                    if ("idx_items_owner_type".equalsIgnoreCase(indexes.getString("INDEX_NAME"))) {
+                        indexExists = true;
+                        break;
+                    }
+                }
             }
+
+            if (!indexExists) {
+                statement.execute("""
+                        CREATE INDEX idx_items_owner_type
+                        ON inventory_item (uuid)""");
+            }
+
             addColumnIfMissing(statement, "location", "world", "TEXT");
             addColumnIfMissing(statement, "location", "yaw", "REAL NOT NULL DEFAULT 0");
             addColumnIfMissing(statement, "location", "pitch", "REAL NOT NULL DEFAULT 0");
@@ -156,9 +173,10 @@ public class SQLHandler {
     }
 
     private void addColumnIfMissing(Statement statement, String table, String name, String definition) throws SQLException {
-        try (ResultSet columns = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+        Connection database = statement.getConnection();
+        try (ResultSet columns = database.getMetaData().getColumns(database.getCatalog(), null, table, null)) {
             while (columns.next()) {
-                if (name.equals(columns.getString("name"))) return;
+                if (name.equalsIgnoreCase(columns.getString("COLUMN_NAME"))) return;
             }
         }
         statement.execute("ALTER TABLE " + table + " ADD COLUMN " + name + " " + definition);
@@ -166,8 +184,7 @@ public class SQLHandler {
 
     public List<String> getMurderMysteryZones() {
         List<String> names = new ArrayList<>();
-        try (Statement statement = getConnection().createStatement();
-             ResultSet rows = statement.executeQuery("SELECT name FROM mm_map ORDER BY name")) {
+        try (Statement statement = getConnection().createStatement(); ResultSet rows = statement.executeQuery("SELECT name FROM mm_map ORDER BY name")) {
             while (rows.next()) names.add(rows.getString("name"));
             return names;
         } catch (SQLException e) {
@@ -237,8 +254,7 @@ public class SQLHandler {
             throw new IllegalStateException("Stored location has invalid world UUID: " + worldId, e);
         }
         if (world == null) throw new IllegalStateException("World is not loaded: " + worldId);
-        return new Location(world, row.getDouble(prefix + "x"), row.getDouble(prefix + "y"),
-                row.getDouble(prefix + "z"), row.getFloat(prefix + "yaw"), row.getFloat(prefix + "pitch"));
+        return new Location(world, row.getDouble(prefix + "x"), row.getDouble(prefix + "y"), row.getDouble(prefix + "z"), row.getFloat(prefix + "yaw"), row.getFloat(prefix + "pitch"));
     }
 
     public void storeZone(MurderMysteryZone zone) {
@@ -313,8 +329,7 @@ public class SQLHandler {
                 }
                 for (Location location : zone.getOffLimits()) {
                     long locationId = insertLocation(database, location);
-                    try (PreparedStatement insert = database.prepareStatement(
-                            "INSERT INTO mm_offlimit (map_id, coordinate_id) VALUES (?, ?)")) {
+                    try (PreparedStatement insert = database.prepareStatement("INSERT INTO mm_offlimit (map_id, coordinate_id) VALUES (?, ?)")) {
                         insert.setLong(1, mapId);
                         insert.setLong(2, locationId);
                         insert.executeUpdate();
@@ -343,12 +358,10 @@ public class SQLHandler {
         }
     }
 
-    private void insertLocationPair(Connection database, String table, long mapId, Location first, Location second)
-            throws SQLException {
+    private void insertLocationPair(Connection database, String table, long mapId, Location first, Location second) throws SQLException {
         long firstId = insertLocation(database, first);
         long secondId = insertLocation(database, second);
-        try (PreparedStatement insert = database.prepareStatement(
-                "INSERT INTO " + table + " (map_id, corner1, corner2) VALUES (?, ?, ?)")) {
+        try (PreparedStatement insert = database.prepareStatement("INSERT INTO " + table + " (map_id, corner1, corner2) VALUES (?, ?, ?)")) {
             insert.setLong(1, mapId);
             insert.setLong(2, firstId);
             insert.setLong(3, secondId);
@@ -357,8 +370,7 @@ public class SQLHandler {
     }
 
     private long insertLocation(Connection database, Location location) throws SQLException {
-        try (PreparedStatement insert = database.prepareStatement(
-                "INSERT INTO location (world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?)")) {
+        try (PreparedStatement insert = database.prepareStatement("INSERT INTO location (world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?)")) {
             insert.setString(1, location.getWorld().getUID().toString());
             insert.setDouble(2, location.getX());
             insert.setDouble(3, location.getY());
@@ -371,8 +383,8 @@ public class SQLHandler {
     }
 
     private long lastInsertId(Connection database) throws SQLException {
-        try (Statement statement = database.createStatement();
-             ResultSet row = statement.executeQuery("SELECT last_insert_rowid()")) {
+        String query = ConfigHandler.getInstance().isUsingMysql() ? "SELECT LAST_INSERT_ID()" : "SELECT last_insert_rowid()";
+        try (Statement statement = database.createStatement(); ResultSet row = statement.executeQuery(query)) {
             if (!row.next()) throw new SQLException("Failed to retrieve inserted row ID");
             return row.getLong(1);
         }
@@ -408,8 +420,7 @@ public class SQLHandler {
 
     public Location getPlayerLocation(UUID uuid) {
         Objects.requireNonNull(uuid, "Player UUID must not be null");
-        try (PreparedStatement statement = getConnection().prepareStatement(
-                "SELECT world, x, y, z, yaw, pitch FROM player_location WHERE uuid = ?")) {
+        try (PreparedStatement statement = getConnection().prepareStatement("SELECT world, x, y, z, yaw, pitch FROM player_location WHERE uuid = ?")) {
             statement.setString(1, uuid.toString());
             try (ResultSet row = statement.executeQuery()) {
                 if (row.next()) return readLocation(row, "");
@@ -429,10 +440,10 @@ public class SQLHandler {
     }
 
     private void setPlayerLocation(Connection database, UUID uuid, Location location) throws SQLException {
-        try (PreparedStatement statement = database.prepareStatement("""
-                INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(uuid) DO UPDATE SET world = excluded.world, x = excluded.x, y = excluded.y,
-                    z = excluded.z, yaw = excluded.yaw, pitch = excluded.pitch""")) {
+        String sql = ConfigHandler.getInstance().isUsingMysql() ? 
+            "INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE world = VALUES(world), x = VALUES(x), y = VALUES(y), z = VALUES(z), yaw = VALUES(yaw), pitch = VALUES(pitch)" :
+            "INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET world = excluded.world, x = excluded.x, y = excluded.y, z = excluded.z, yaw = excluded.yaw, pitch = excluded.pitch";
+        try (PreparedStatement statement = database.prepareStatement(sql)) {
             statement.setString(1, uuid.toString());
             statement.setString(2, location.getWorld().getUID().toString());
             statement.setDouble(3, location.getX());
@@ -475,13 +486,10 @@ public class SQLHandler {
             boolean previousAutoCommit = database.getAutoCommit();
             try {
                 database.setAutoCommit(false);
-                try (PreparedStatement ensurePlayer = database.prepareStatement(
-                        "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) "
-                                + "ON CONFLICT(uuid) DO UPDATE SET realname = excluded.realname, gamemode = excluded.gamemode");
-                     PreparedStatement deleteInventory = database.prepareStatement(
-                             "DELETE FROM inventory_item WHERE uuid = ?");
-                     PreparedStatement insertItem = database.prepareStatement(
-                             "INSERT INTO inventory_item (uuid, slot, material, amount, item_data) VALUES (?, ?, ?, ?, ?)")) {
+                String ensurePlayerSql = ConfigHandler.getInstance().isUsingMysql() ?
+                    "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE realname = VALUES(realname), gamemode = VALUES(gamemode)" :
+                    "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET realname = excluded.realname, gamemode = excluded.gamemode";
+                try (PreparedStatement ensurePlayer = database.prepareStatement(ensurePlayerSql); PreparedStatement deleteInventory = database.prepareStatement("DELETE FROM inventory_item WHERE uuid = ?"); PreparedStatement insertItem = database.prepareStatement("INSERT INTO inventory_item (uuid, slot, material, amount, item_data) VALUES (?, ?, ?, ?, ?)")) {
                     ensurePlayer.setString(1, uuid.toString());
                     ensurePlayer.setString(2, player.getName());
                     ensurePlayer.setString(3, player.getGameMode().name());

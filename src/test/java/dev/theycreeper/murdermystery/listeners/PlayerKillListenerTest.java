@@ -60,6 +60,12 @@ class PlayerKillListenerTest {
         MMPlayer victim = participant(game, target, PlayerType.innocent);
         when(game.isPlayerCanKill(murderer)).thenReturn(true);
         when(game.isInnocentsLeft()).thenReturn(false);
+        doAnswer(invocation -> {
+            victim.setPlayerState(PlayerState.dead);
+            game.createCorpse(target);
+            MurderMystery.getInstance().getGameManager().murdererWin(game);
+            return null;
+        }).when(game).killPlayer(target);
         EntityEquipment equipment = mock(EntityEquipment.class);
         ItemStack sword = mock(ItemStack.class);
         when(murderer.getEquipment()).thenReturn(equipment);
@@ -179,6 +185,16 @@ class PlayerKillListenerTest {
         MMPlayer participant = new MMPlayer(player);
         participant.setPlayerType(role);
         when(game.getMmPlayer(player)).thenReturn(participant);
+        doAnswer(invocation -> {
+            Player target = invocation.getArgument(0);
+            MMPlayer targetState = game.getMmPlayer(target);
+            if (targetState != null && targetState.getPlayerState() == PlayerState.alive) {
+                targetState.setPlayerState(PlayerState.dead);
+            }
+            target.setFlying(true);
+            game.createCorpse(target);
+            return null;
+        }).when(game).killPlayer(any(Player.class));
         return participant;
     }
 

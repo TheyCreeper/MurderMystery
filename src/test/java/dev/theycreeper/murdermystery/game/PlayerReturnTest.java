@@ -8,6 +8,7 @@ import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -45,7 +46,8 @@ class PlayerReturnTest {
     void detectiveQuitRestoresOnceAndDropsBowAtGameLocation() {
         try (Fixture f = new Fixture()) {
             f.game.setDetective(f.player);
-            doNothing().when(f.game).createDetectiveBow(any(Location.class), f.player.getUniqueId());
+            UUID playerId = f.player.getUniqueId();
+            doNothing().when(f.game).createDetectiveBow(f.gameLocation, playerId);
             PlayerQuitEvent event = mock(PlayerQuitEvent.class);
             when(event.getPlayer()).thenReturn(f.player);
             new OnPlayerLeaveListener().onPlayerLeave(event);
@@ -111,7 +113,9 @@ class PlayerReturnTest {
             bukkit.when(Bukkit::getScoreboardManager).thenReturn(scoreboards);
             when(plugin.getGameManager()).thenReturn(manager);
             when(plugin.getCorpseManager()).thenReturn(mock(CorpseManager.class));
+            when(plugin.getZoneCreationManager()).thenReturn(mock(ZoneCreationManager.class));
             when(player.getUniqueId()).thenReturn(uuid);
+            when(player.teleport(any(Location.class))).thenReturn(true);
             when(player.getLocation()).thenReturn(gameLocation);
             when(database.getPlayerGamemode(uuid)).thenReturn(GameMode.CREATIVE);
             when(database.getPlayerLocation(uuid)).thenReturn(savedLocation);

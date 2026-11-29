@@ -2,6 +2,7 @@ package dev.theycreeper.murdermystery.saving;
 
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -16,7 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
@@ -53,6 +56,42 @@ class SQLHandlerTest {
     void tearDown() throws Exception {
         if (bukkit != null) bukkit.close();
         database.close();
+    }
+
+    @Test
+    void initializesMysqlUsingMetadataForColumnMigrations() throws Exception {
+        Connection mysql = mock(Connection.class);
+        Statement statement = mock(Statement.class);
+        DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+        ResultSet indexes = mock(ResultSet.class);
+        ResultSet existing = mock(ResultSet.class);
+        ResultSet missingYaw = mock(ResultSet.class);
+        ResultSet missingPitch = mock(ResultSet.class);
+        ResultSet missingGamemode = mock(ResultSet.class);
+        ConfigHandler config = mock(ConfigHandler.class);
+        when(config.isUsingMysql()).thenReturn(true);
+        when(mysql.isValid(2)).thenReturn(true);
+        when(mysql.createStatement()).thenReturn(statement);
+        when(mysql.getMetaData()).thenReturn(metadata);
+        when(mysql.getCatalog()).thenReturn("murdermystery");
+        when(statement.getConnection()).thenReturn(mysql);
+        when(metadata.getIndexInfo(null, null, "inventory_item", false, false)).thenReturn(indexes);
+        when(metadata.getColumns("murdermystery", null, "location", null))
+                .thenReturn(existing, missingYaw, missingPitch);
+        when(metadata.getColumns("murdermystery", null, "player", null)).thenReturn(missingGamemode);
+        when(existing.next()).thenReturn(true, false);
+        when(existing.getString("COLUMN_NAME")).thenReturn("WORLD");
+
+        try (MockedStatic<ConfigHandler> configHandler = mockStatic(ConfigHandler.class)) {
+            configHandler.when(ConfigHandler::getInstance).thenReturn(config);
+            new SQLHandler(mysql, Logger.getLogger("test")).init();
+        }
+
+        verify(statement, never()).executeQuery(anyString());
+        verify(statement, never()).execute("ALTER TABLE location ADD COLUMN world TEXT");
+        verify(statement).execute("ALTER TABLE location ADD COLUMN yaw REAL NOT NULL DEFAULT 0");
+        verify(statement).execute("ALTER TABLE location ADD COLUMN pitch REAL NOT NULL DEFAULT 0");
+        verify(statement).execute("ALTER TABLE player ADD COLUMN gamemode TEXT");
     }
 
     @Test

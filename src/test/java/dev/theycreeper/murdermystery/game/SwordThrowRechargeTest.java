@@ -15,6 +15,7 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Scoreboard;
@@ -135,7 +136,9 @@ class SwordThrowRechargeTest {
                     });
             when(scheduler.runTaskTimer(eq(plugin), any(Runnable.class), eq(0L), eq(1L)))
                     .thenReturn(mock(BukkitTask.class));
-            when(world.spawn(any(Location.class), eq(ItemDisplay.class))).thenReturn(mock(ItemDisplay.class));
+            ItemDisplay display = mock(ItemDisplay.class);
+            when(display.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+            when(world.spawn(any(Location.class), eq(ItemDisplay.class))).thenReturn(display);
             when(item.getType()).thenReturn(Material.STONE_SWORD);
             when(item.clone()).thenReturn(mock(ItemStack.class));
             player = player();
