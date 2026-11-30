@@ -10,6 +10,14 @@ ends. Only one map can be edited at a time, and games cannot start while an
 editor is active. Saving stores the map data and its schematic together; if
 either fails, neither update is committed.
 
+Map editing is available only on origin servers. Gold areas and off-limits
+blocks must be inside the map boundaries, and their database coordinates are
+stored as offsets from the map's first corner. Destination servers resolve
+those offsets against the pasted map.
+
+Existing absolute gold and off-limits coordinates are not migrated and cannot
+be loaded in the new format; recreate those map entries before using them.
+
 On an origin server, `/mmupdatemaps <map>` copies the map scheme's saved
 map boundaries from `map_zone` into the database as a schematic. On a
 destination server, the command pastes it into the loaded world named `world`

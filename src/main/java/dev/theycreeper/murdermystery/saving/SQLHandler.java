@@ -283,19 +283,34 @@ public class SQLHandler {
                     if (rows.next()) throw new IllegalStateException("Multiple maps named " + name);
                     MurderMysteryZone zone = new MurderMysteryZone();
                     zone.setMapName(name);
-                    List<Pair<Location, Location>> corners = getLocationPairs(database, "map_zone", mapId);
+                    boolean destination = "destination".equals(ConfigHandler.getInstance().getServerType());
+                    List<Pair<Location, Location>> corners = getLocationPairs(database, "map_zone", mapId, null, !destination);
                     if (corners.size() != 1) {
                         throw new IllegalStateException("Map " + name + " must have exactly one zone");
                     }
-                    zone.setCorner1(corners.getFirst().getFirst());
-                    zone.setCorner2(corners.getFirst().getSecond());
-                    getLocationPairs(database, "map_gold", mapId).forEach(zone::addGoldLocation);
+                    Location first = corners.getFirst().getFirst();
+                    Location second = corners.getFirst().getSecond();
+                    if (destination) {
+                        World world = Bukkit.getWorld("world");
+                        if (world == null) throw new IllegalStateException("Destination world 'world' is not loaded");
+                        Location paste = getDestinationAnchor(database, mapId);
+                        double dx = (double) paste.getBlockX() - Math.min(first.getBlockX(), second.getBlockX());
+                        double dy = (double) paste.getBlockY() - Math.min(first.getBlockY(), second.getBlockY());
+                        double dz = (double) paste.getBlockZ() - Math.min(first.getBlockZ(), second.getBlockZ());
+                        first = new Location(world, first.x() + dx, first.y() + dy, first.z() + dz,
+                                first.getYaw(), first.getPitch());
+                        second = new Location(world, second.x() + dx, second.y() + dy, second.z() + dz,
+                                second.getYaw(), second.getPitch());
+                    }
+                    zone.setCorner1(first);
+                    zone.setCorner2(second);
+                    getLocationPairs(database, "map_gold", mapId, first, false).forEach(zone::addGoldLocation);
                     try (PreparedStatement offLimits = database.prepareStatement("""
                             SELECT l.* FROM mm_offlimit o LEFT JOIN location l ON l.id = o.coordinate_id
                             WHERE o.map_id = ? ORDER BY o.id""")) {
                         offLimits.setLong(1, mapId);
                         try (ResultSet locations = offLimits.executeQuery()) {
-                            while (locations.next()) zone.addOffLimits(readLocation(locations, ""));
+                            while (locations.next()) zone.addOffLimits(readRelativeLocation(locations, "", zone.getCorner1()));
                         }
                     }
                     return zone;
@@ -307,7 +322,8 @@ public class SQLHandler {
         }
     }
 
-    private List<Pair<Location, Location>> getLocationPairs(Connection database, String table, long mapId) throws SQLException {
+    private List<Pair<Location, Location>> getLocationPairs(Connection database, String table, long mapId,
+                                                             Location anchor, boolean resolveWorld) throws SQLException {
         List<Pair<Location, Location>> pairs = new ArrayList<>();
         String query = """
                 SELECT a.world AS a_world, a.x AS a_x, a.y AS a_y, a.z AS a_z, a.yaw AS a_yaw, a.pitch AS a_pitch,
@@ -317,10 +333,46 @@ public class SQLHandler {
         try (PreparedStatement statement = database.prepareStatement(query)) {
             statement.setLong(1, mapId);
             try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) pairs.add(new Pair<>(readLocation(rows, "a_"), readLocation(rows, "b_")));
+                while (rows.next()) {
+                    if (anchor != null) {
+                        pairs.add(new Pair<>(readRelativeLocation(rows, "a_", anchor), readRelativeLocation(rows, "b_", anchor)));
+                    } else if (resolveWorld) {
+                        pairs.add(new Pair<>(readLocation(rows, "a_"), readLocation(rows, "b_")));
+                    } else {
+                        pairs.add(new Pair<>(readCoordinates(rows, "a_", null), readCoordinates(rows, "b_", null)));
+                    }
+                }
             }
         }
         return pairs;
+    }
+
+    private Location getDestinationAnchor(Connection database, long mapId) throws SQLException {
+        try (PreparedStatement statement = database.prepareStatement("""
+                SELECT l.x, l.y, l.z, l.yaw, l.pitch FROM map_scheme m
+                LEFT JOIN location l ON l.id = m.dest_corner_1 WHERE m.map_id = ? ORDER BY m.id""")) {
+            statement.setLong(1, mapId);
+            try (ResultSet row = statement.executeQuery()) {
+                if (!row.next()) throw new IllegalStateException("No map scheme for map " + mapId);
+                Location anchor = readCoordinates(row, "", null);
+                if (row.next()) throw new IllegalStateException("Multiple regions for map " + mapId);
+                return anchor;
+            }
+        }
+    }
+
+    private Location readCoordinates(ResultSet row, String prefix, World world) throws SQLException {
+        if (row.getObject(prefix + "x") == null) throw new SQLException("Stored location is missing");
+        return new Location(world, row.getDouble(prefix + "x"), row.getDouble(prefix + "y"),
+                row.getDouble(prefix + "z"), row.getFloat(prefix + "yaw"), row.getFloat(prefix + "pitch"));
+    }
+
+    private Location readRelativeLocation(ResultSet row, String prefix, Location anchor) throws SQLException {
+        if (row.getString(prefix + "world") != null) {
+            throw new IllegalStateException("Stored gold or off-limits coordinates use the old absolute format");
+        }
+        Location offset = readCoordinates(row, prefix, anchor.getWorld());
+        return offset.add(anchor.x(), anchor.y(), anchor.z());
     }
 
     private Location readLocation(ResultSet row, String prefix) throws SQLException {
@@ -333,7 +385,7 @@ public class SQLHandler {
             throw new IllegalStateException("Stored location has invalid world UUID: " + worldId, e);
         }
         if (world == null) throw new IllegalStateException("World is not loaded: " + worldId);
-        return new Location(world, row.getDouble(prefix + "x"), row.getDouble(prefix + "y"), row.getDouble(prefix + "z"), row.getFloat(prefix + "yaw"), row.getFloat(prefix + "pitch"));
+        return readCoordinates(row, prefix, world);
     }
 
     public void storeZone(MurderMysteryZone zone) {
@@ -342,12 +394,13 @@ public class SQLHandler {
         }
         validateLocation(zone.getCorner1());
         validateLocation(zone.getCorner2());
+        validateOrigin(zone.getCorner1(), zone.getCorner2());
         for (Pair<Location, Location> gold : zone.getAllGoldLoc()) {
             if (gold == null) throw new IllegalArgumentException("Gold area must have two corners");
-            validateLocation(gold.getFirst());
-            validateLocation(gold.getSecond());
+            validateMapMember(zone, gold.getFirst(), "Gold area");
+            validateMapMember(zone, gold.getSecond(), "Gold area");
         }
-        for (Location location : zone.getOffLimits()) validateLocation(location);
+        for (Location location : zone.getOffLimits()) validateMapMember(zone, location, "Off-limits block");
 
         String name = zone.getMapName();
         try {
@@ -403,10 +456,11 @@ public class SQLHandler {
                 }
                 insertLocationPair(database, "map_zone", mapId, zone.getCorner1(), zone.getCorner2());
                 for (Pair<Location, Location> gold : zone.getAllGoldLoc()) {
-                    insertLocationPair(database, "map_gold", mapId, gold.getFirst(), gold.getSecond());
+                    insertLocationPair(database, "map_gold", mapId,
+                            zone.getRelativeLocation(gold.getFirst()), zone.getRelativeLocation(gold.getSecond()));
                 }
                 for (Location location : zone.getOffLimits()) {
-                    long locationId = insertLocation(database, location);
+                    long locationId = insertLocation(database, zone.getRelativeLocation(location));
                     try (PreparedStatement insert = database.prepareStatement("INSERT INTO mm_offlimit (map_id, coordinate_id) VALUES (?, ?)")) {
                         insert.setLong(1, mapId);
                         insert.setLong(2, locationId);
@@ -423,6 +477,14 @@ public class SQLHandler {
     private void validateLocation(Location location) {
         if (location == null || location.getWorld() == null) {
             throw new IllegalArgumentException("Each map location must have a loaded world");
+        }
+    }
+
+    private void validateMapMember(MurderMysteryZone zone, Location location, String description) {
+        validateLocation(location);
+        location.checkFinite();
+        if (!zone.containsLocation(location)) {
+            throw new IllegalArgumentException(description + " must be inside the map zone");
         }
     }
 

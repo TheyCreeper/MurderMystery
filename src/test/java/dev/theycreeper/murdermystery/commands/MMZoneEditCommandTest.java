@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.manager.MMGameManager;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import org.bukkit.command.Command;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class MMZoneEditCommandTest {
+    @Test
+    void destinationRejectsEditingBeforeLoadingMap() {
+        Player player = mock(Player.class);
+        MurderMystery plugin = mock(MurderMystery.class);
+        when(plugin.getGameManager()).thenReturn(mock(MMGameManager.class));
+        ConfigHandler config = mock(ConfigHandler.class);
+        when(config.getServerType()).thenReturn("destination");
+        try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
+             MockedStatic<ConfigHandler> configs = mockStatic(ConfigHandler.class);
+             MockedStatic<SQLHandler> sql = mockStatic(SQLHandler.class)) {
+            instance.when(MurderMystery::getInstance).thenReturn(plugin);
+            configs.when(ConfigHandler::getInstance).thenReturn(config);
+            assertTrue(new MMZoneEditCommand().onCommand(player, mock(Command.class), "mmedit", new String[]{"house"}));
+            verify(player).sendMessage("Maps can only be edited on the origin server.");
+            sql.verifyNoInteractions();
+        }
+    }
+
     @Test
     void opensOnlyExistingMapsWithoutStartingAGame() {
         Player player = mock(Player.class);

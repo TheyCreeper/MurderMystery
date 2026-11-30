@@ -57,6 +57,23 @@ public class MurderMysteryZone {
         return corner2;
     }
 
+    public boolean containsLocation(Location location) {
+        if (corner1 == null || corner2 == null || location == null || corner1.getWorld() == null
+                || !corner1.getWorld().equals(corner2.getWorld())
+                || !corner1.getWorld().equals(location.getWorld())) return false;
+        return location.getBlockX() >= Math.min(corner1.getBlockX(), corner2.getBlockX())
+                && location.getBlockX() <= Math.max(corner1.getBlockX(), corner2.getBlockX())
+                && location.getBlockY() >= Math.min(corner1.getBlockY(), corner2.getBlockY())
+                && location.getBlockY() <= Math.max(corner1.getBlockY(), corner2.getBlockY())
+                && location.getBlockZ() >= Math.min(corner1.getBlockZ(), corner2.getBlockZ())
+                && location.getBlockZ() <= Math.max(corner1.getBlockZ(), corner2.getBlockZ());
+    }
+
+    public Location getRelativeLocation(Location location) {
+        return new Location(null, location.x() - corner1.x(), location.y() - corner1.y(),
+                location.z() - corner1.z(), location.getYaw(), location.getPitch());
+    }
+
     public Location getNonNullCorner() {
         if (corner1 == null) return corner2;
         return corner1;

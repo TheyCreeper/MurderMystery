@@ -16,8 +16,13 @@ public class BlockPlaceListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     void onBlockPlaced(BlockPlaceEvent e) {
         ZoneCreationManager manager = MurderMystery.getInstance().getZoneCreationManager();
-        if (manager.isPlayerEditing(e.getPlayer().getUniqueId()) && !isOffLimitBarrier(manager, e.getPlayer(), e.getBlockPlaced())) {
-            e.setCancelled(true);
+        if (manager.isPlayerEditing(e.getPlayer().getUniqueId())) {
+            if (!isOffLimitBarrier(manager, e.getPlayer(), e.getBlockPlaced())) {
+                e.setCancelled(true);
+            } else if (!manager.getZone().containsLocation(e.getBlockPlaced().getLocation())) {
+                e.setCancelled(true);
+                e.getPlayer().sendMessage("Off-limits blocks must be inside the map zone.");
+            }
         }
     }
 

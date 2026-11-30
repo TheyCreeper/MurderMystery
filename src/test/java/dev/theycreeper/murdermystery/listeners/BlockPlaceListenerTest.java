@@ -2,6 +2,7 @@ package dev.theycreeper.murdermystery.listeners;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -31,6 +32,7 @@ class BlockPlaceListenerTest {
     private final Player player = mock(Player.class);
     private final Block block = mock(Block.class);
     private final Location location = mock(Location.class);
+    private final MurderMysteryZone zone = mock(MurderMysteryZone.class);
     private final UUID playerId = UUID.randomUUID();
     private MockedStatic<MurderMystery> pluginInstance;
 
@@ -42,6 +44,21 @@ class BlockPlaceListenerTest {
         when(player.getUniqueId()).thenReturn(playerId);
         when(block.getType()).thenReturn(Material.BARRIER);
         when(block.getLocation()).thenReturn(location);
+        when(manager.getZone()).thenReturn(zone);
+        when(zone.containsLocation(location)).thenReturn(true);
+    }
+
+    @Test
+    void preventsAndDoesNotRecordBarriersOutsideTheMap() throws Exception {
+        when(manager.isPlayerEditing(playerId)).thenReturn(true);
+        when(manager.getPlayerState(playerId)).thenReturn(CurrentPlayerMenu.offLimitZoneEdit);
+        when(zone.containsLocation(location)).thenReturn(false);
+        BlockPlaceEvent place = placeEvent();
+        listener.onBlockPlaced(place);
+        assertTrue(place.isCancelled());
+        register("recordBlockPlaced", BlockPlaceEvent.class).callEvent(place);
+        verify(manager, never()).addOffLimitBlock(any());
+        verify(player).sendMessage("Off-limits blocks must be inside the map zone.");
     }
 
     @AfterEach

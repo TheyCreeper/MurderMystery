@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.commands;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -19,6 +20,10 @@ public class MMZoneEditCommand implements CommandExecutor {
         }
         if (strings.length != 1) {
             sender.sendMessage("Usage: /mmedit <map>");
+            return true;
+        }
+        if ("destination".equals(ConfigHandler.getInstance().getServerType())) {
+            sender.sendMessage("Maps can only be edited on the origin server.");
             return true;
         }
         try {

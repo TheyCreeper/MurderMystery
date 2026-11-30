@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -13,6 +14,9 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -25,6 +29,64 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ZoneEditTest {
+    @Test
+    void goldSelectionsMustStayInsideTheMap() {
+        try (Fixture f = new Fixture()) {
+            f.manager.setZoneEditMode(f.player, f.map);
+            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
+            ItemStack item = mock(ItemStack.class);
+            Block selected = mock(Block.class);
+            when(event.getPlayer()).thenReturn(f.player);
+            when(event.getItem()).thenReturn(item);
+            when(event.getClickedBlock()).thenReturn(selected);
+            when(item.getType()).thenReturn(Material.GOLD_INGOT);
+            when(event.getAction()).thenReturn(Action.LEFT_CLICK_BLOCK);
+            when(selected.getLocation()).thenReturn(new Location(f.world, 11, 65, 5));
+            f.manager.handleGoldAreaClick(event);
+            verify(f.player).sendMessage("Gold areas must be inside the map zone.");
+
+            when(event.getAction()).thenReturn(Action.RIGHT_CLICK_BLOCK);
+            when(selected.getLocation()).thenReturn(f.gold1);
+            f.manager.handleGoldAreaClick(event);
+            when(item.getType()).thenReturn(Material.GREEN_DYE);
+            f.manager.handleGoldAreaClick(event);
+            assertEquals(2, f.map.getAllGoldLoc().size());
+
+            when(item.getType()).thenReturn(Material.GOLD_INGOT);
+            when(event.getAction()).thenReturn(Action.LEFT_CLICK_BLOCK);
+            when(selected.getLocation()).thenReturn(f.corner2);
+            f.manager.handleGoldAreaClick(event);
+            when(item.getType()).thenReturn(Material.GREEN_DYE);
+            f.manager.handleGoldAreaClick(event);
+            assertEquals(3, f.map.getAllGoldLoc().size());
+        }
+    }
+
+    @Test
+    void cannotRecordOffLimitsOutsideTheMap() {
+        try (Fixture f = new Fixture()) {
+            f.manager.setZoneEditMode(f.player, f.map);
+            assertThrows(IllegalArgumentException.class,
+                    () -> f.manager.addOffLimitBlock(new Location(f.world, 11, 65, 5)));
+            assertThrows(IllegalArgumentException.class,
+                    () -> f.manager.addOffLimitBlock(new Location(mock(World.class), 5, 65, 5)));
+            f.manager.addOffLimitBlock(f.corner2);
+            assertTrue(f.map.getOffLimits().contains(f.corner2));
+        }
+    }
+
+    @Test
+    void destinationServersCannotCreateOrEditMaps() {
+        try (Fixture f = new Fixture(); MockedStatic<ConfigHandler> configs = mockStatic(ConfigHandler.class)) {
+            ConfigHandler config = mock(ConfigHandler.class);
+            configs.when(ConfigHandler::getInstance).thenReturn(config);
+            when(config.getServerType()).thenReturn("destination");
+            assertThrows(IllegalStateException.class, () -> f.manager.setZoneCreationMode(f.player, "new"));
+            assertThrows(IllegalStateException.class, () -> f.manager.setZoneEditMode(f.player, f.map));
+            assertFalse(f.manager.hasEditors());
+        }
+    }
+
     @Test
     void opensExistingMapRendersAllAreasAndSavesChanges() {
         try (Fixture f = new Fixture()) {

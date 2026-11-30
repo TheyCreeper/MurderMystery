@@ -494,6 +494,105 @@ class SQLHandlerTest {
     }
 
     @Test
+    void storesOffsetsAndLoadsRelocatedMapWithoutOriginWorld() throws Exception {
+        Location first = new Location(world, 10.75, 65.5, 20.25);
+        Location second = new Location(world, 5.25, 70, 12.5);
+        Location gold = new Location(world, 7.25, 66.5, 15.25, 40, 5);
+        Location barrier = new Location(world, 5, 65, 12);
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("relocated");
+        zone.setCorner1(first);
+        zone.setCorner2(second);
+        zone.addGoldLocation(new Pair<>(gold, second));
+        zone.addOffLimits(barrier);
+        handler.storeZone(zone);
+
+        try (Statement statement = database.createStatement();
+             ResultSet row = statement.executeQuery("""
+                     SELECT l.* FROM map_gold g JOIN location l ON l.id = g.corner1""")) {
+            assertTrue(row.next());
+            assertEquals(-3.5, row.getDouble("x"));
+            assertEquals(1, row.getDouble("y"));
+            assertEquals(-5, row.getDouble("z"));
+            assertNull(row.getString("world"));
+        }
+        try (Statement statement = database.createStatement();
+             ResultSet row = statement.executeQuery("""
+                     SELECT l.* FROM mm_offlimit o JOIN location l ON l.id = o.coordinate_id""")) {
+            assertTrue(row.next());
+            assertEquals(-5.75, row.getDouble("x"));
+            assertEquals(-0.5, row.getDouble("y"));
+            assertEquals(-8.25, row.getDouble("z"));
+            assertNull(row.getString("world"));
+        }
+        MurderMysteryZone source = handler.getZone("relocated");
+        assertEquals(gold, source.getAllGoldLoc().getFirst().getFirst());
+        assertEquals(barrier, source.getOffLimits().getFirst());
+
+        World target = mock(World.class);
+        UUID sourceWorldId = world.getUID();
+        bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(target);
+        bukkit.when(() -> Bukkit.getWorld(sourceWorldId)).thenReturn(null);
+        ConfigHandler config = mock(ConfigHandler.class);
+        when(config.getServerType()).thenReturn("destination");
+        try (MockedStatic<ConfigHandler> configs = mockStatic(ConfigHandler.class)) {
+            configs.when(ConfigHandler::getInstance).thenReturn(config);
+            assertThrows(IllegalStateException.class, () -> handler.getZone("relocated"));
+            try (Statement statement = database.createStatement()) {
+                statement.execute("INSERT INTO location (id, x, y, z) VALUES (100, 100, 72, 200), (101, 105, 77, 208)");
+                statement.execute("""
+                        INSERT INTO map_scheme (map_id, dest_corner_1, dest_corner_2, schematic)
+                        SELECT id, 100, 101, X'01' FROM mm_map WHERE name = 'relocated'""");
+            }
+            MurderMysteryZone relocated = handler.getZone("relocated");
+            assertEquals(new Location(target, 105.75, 72.5, 208.25), relocated.getCorner1());
+            assertEquals(new Location(target, 100.25, 77, 200.5), relocated.getCorner2());
+            assertEquals(new Location(target, 102.25, 73.5, 203.25, 40, 5),
+                    relocated.getAllGoldLoc().getFirst().getFirst());
+            assertEquals(new Location(target, 100, 72, 200), relocated.getOffLimits().getFirst());
+        }
+    }
+
+    @Test
+    void rejectsGoldAndOffLimitsOutsideMapBeforeSaving() {
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("map");
+        zone.setCorner1(new Location(world, 10, 70, 10));
+        zone.setCorner2(new Location(world, -5, 60, -5));
+        Location boundary = new Location(world, -5, 60, -5);
+        zone.addGoldLocation(new Pair<>(boundary, zone.getCorner1()));
+        zone.addOffLimits(boundary);
+        handler.storeZone(zone);
+
+        zone.addGoldLocation(new Pair<>(boundary, new Location(world, 11, 65, 0)));
+        assertThrows(IllegalArgumentException.class, () -> handler.storeZone(zone));
+        zone.getAllGoldLoc().removeLast();
+        zone.addOffLimits(new Location(mock(World.class), 0, 65, 0));
+        assertThrows(IllegalArgumentException.class, () -> handler.storeZone(zone));
+        zone.getOffLimits().removeLast();
+        zone.setCorner2(new Location(world, 0, 60, 0));
+        assertThrows(IllegalArgumentException.class, () -> handler.storeZone(zone));
+        assertEquals(boundary, handler.getZone("map").getOffLimits().getFirst());
+    }
+
+    @Test
+    void reportsLegacyAbsoluteGoldAndOffLimitsInsteadOfMisplacingThem() throws Exception {
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("map");
+        zone.setCorner1(new Location(world, 1, 2, 3));
+        zone.setCorner2(new Location(world, 4, 5, 6));
+        zone.addOffLimits(zone.getCorner1());
+        handler.storeZone(zone);
+        try (PreparedStatement statement = database.prepareStatement("""
+                UPDATE location SET world = ? WHERE id = (SELECT coordinate_id FROM mm_offlimit)""")) {
+            statement.setString(1, world.getUID().toString());
+            statement.executeUpdate();
+        }
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> handler.getZone("map"));
+        assertTrue(error.getMessage().contains("old absolute format"));
+    }
+
+    @Test
     void failedReplacementRollsBackAndMissingWorldIsReported() throws Exception {
         MurderMysteryZone zone = new MurderMysteryZone();
         zone.setMapName("map");

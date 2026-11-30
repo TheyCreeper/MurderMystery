@@ -4,6 +4,7 @@ import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.*;
@@ -69,14 +70,14 @@ public class ZoneCreationManager {
         switch (e.getItem().getType()) {
             case Material.GOLD_INGOT -> {
                 if (e.getClickedBlock() == null && e.getAction() == Action.LEFT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_AIR) {
-                    changeCornerGold(e.getPlayer().getLocation(), e.getAction());
+                    changeCornerGold(e.getPlayer().getLocation(), e.getAction(), e.getPlayer());
                 } else {
-                    changeCornerGold(e.getClickedBlock().getLocation(), e.getAction());
+                    changeCornerGold(e.getClickedBlock().getLocation(), e.getAction(), e.getPlayer());
                 }
             }
             case Material.GREEN_DYE -> {
                 removeDisplays("goldZoneTemp");
-                addGoldCornerZone();
+                addGoldCornerZone(e.getPlayer());
                 displayGoldZone();
             }
             case Material.RED_DYE -> {
@@ -114,7 +115,11 @@ public class ZoneCreationManager {
         addHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", true);
     }
 
-    private void changeCornerGold(Location location, Action action) {
+    private void changeCornerGold(Location location, Action action, Player player) {
+        if (!zone.containsLocation(location)) {
+            player.sendMessage("Gold areas must be inside the map zone.");
+            return;
+        }
         if (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK) {
             tempGoldCorner1 = location;
         } else if (action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK) {
@@ -122,14 +127,6 @@ public class ZoneCreationManager {
         }
         removeDisplays("goldZoneTemp");
         addHighlight(tempGoldCorner1, tempGoldCorner2, Color.YELLOW, "goldZoneTemp", true);
-    }
-
-    private Location getRelativeLocation(Location loc) {
-        Location corner1 = zone.getCorner1();
-        double x = loc.x() - corner1.getBlockX();
-        double z = loc.y() - corner1.getBlockz();
-        double y = loc.z() - corner1.getBlockY();
-        return new Location(corner1.getWorld(), x, y, z);
     }
 
     private void removeGoldCornerZone(Location loc) {
@@ -149,8 +146,12 @@ public class ZoneCreationManager {
         }
     }
 
-    private void addGoldCornerZone() {
+    private void addGoldCornerZone(Player player) {
         if (tempGoldCorner1 != null && tempGoldCorner2 != null) {
+            if (!zone.containsLocation(tempGoldCorner1) || !zone.containsLocation(tempGoldCorner2)) {
+                player.sendMessage("Gold areas must be inside the map zone.");
+                return;
+            }
             zone.addGoldLocation(new Pair<>(tempGoldCorner1, tempGoldCorner2));
             tempGoldCorner1 = null;
             tempGoldCorner2 = null;
@@ -188,6 +189,7 @@ public class ZoneCreationManager {
     }
 
     public void addOffLimitBlock(Location loc) {
+        if (!zone.containsLocation(loc)) throw new IllegalArgumentException("Off-limits blocks must be inside the map zone");
         zone.addOffLimits(loc);
     }
 
@@ -196,6 +198,7 @@ public class ZoneCreationManager {
     }
 
     public void setZoneCreationMode(Player player, String mapName) {
+        requireOriginServer();
         if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
         if (SQLHandler.getInstance().getMurderMysteryZones().contains(mapName)) {
@@ -208,6 +211,7 @@ public class ZoneCreationManager {
     }
 
     public void setZoneEditMode(Player player, MurderMysteryZone map) {
+        requireOriginServer();
         if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
         if (!loadMap(map)) {
@@ -232,6 +236,7 @@ public class ZoneCreationManager {
                 } catch (RuntimeException cleanupError) {
                     failure.addSuppressed(cleanupError);
                 }
+
             }
             try {
                 unloadMap(zone);
@@ -243,6 +248,12 @@ public class ZoneCreationManager {
             playerMode.remove(player.getUniqueId());
             zone = new MurderMysteryZone();
             throw failure;
+        }
+    }
+
+    private void requireOriginServer() {
+        if ("destination".equals(ConfigHandler.getInstance().getServerType())) {
+            throw new IllegalStateException("Maps can only be edited on the origin server");
         }
     }
 
