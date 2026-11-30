@@ -29,17 +29,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class MurderMysteryGame implements Listener {
-    private static final int RANDOM_SPAWN_ATTEMPTS = 128;
     private static final int MAX_SPAWN_SEARCH_BLOCKS = 100_000;
     private BukkitRunnable ticker, goldSpawner;
     List<MMPlayer> playerList = new ArrayList<MMPlayer>();
@@ -58,7 +57,9 @@ public class MurderMysteryGame implements Listener {
     private final RechargeManager throwRecharge = new RechargeManager(this::isPlayerCanThrow,
             (player, seconds) -> methodHelper.sendActionBar(player,
                     ChatColor.GRAY + "Throw recharging: " + ChatColor.YELLOW + seconds + "s"),
-            player -> methodHelper.sendActionBar(player, ChatColor.GREEN + "Throw ready!"), player -> {});
+            player -> methodHelper.sendActionBar(player, ChatColor.GREEN + "Throw ready!"), player -> {
+    });
+
     public MurderMysteryGame(MurderMysteryZone zone) {
         eventListeners.add(new ItemCollectListener(this));
         eventListeners.add(new PlayerKillListener(this));
@@ -308,57 +309,86 @@ public class MurderMysteryGame implements Listener {
         startTicker();
     }
 
-    // teleports the players at a random spawn in the map
     private void teleportPlayersSpawn() {
         if (playerList.isEmpty()) return;
-        Location corner1 = zone.getCorner1();
-        Location corner2 = zone.getCorner2();
-        if (corner1 == null || corner2 == null || corner1.getWorld() == null
-                || !corner1.getWorld().equals(corner2.getWorld())) {
+        Location mapCorner1 = zone.getCorner1();
+        Location mapCorner2 = zone.getCorner2();
+        if (mapCorner1 == null || mapCorner2 == null || mapCorner1.getWorld() == null
+                || !mapCorner1.getWorld().equals(mapCorner2.getWorld())) {
             throw new IllegalStateException("Map must have two corners in the same loaded world");
         }
+        World world = mapCorner1.getWorld();
+        List<Pair<Location, Location>> goldAreas = zone.getAllGoldLoc();
+        if (goldAreas.isEmpty()) throw new IllegalStateException("Map has no gold areas for player spawns");
 
-        World world = corner1.getWorld();
-        int minX = Math.min(corner1.getBlockX(), corner2.getBlockX());
-        int maxX = Math.max(corner1.getBlockX(), corner2.getBlockX());
-        int minY = Math.max(Math.min(corner1.getBlockY(), corner2.getBlockY()), world.getMinHeight() + 1);
-        int maxY = Math.min(Math.max(corner1.getBlockY(), corner2.getBlockY()) - 1, world.getMaxHeight() - 2);
-        int minZ = Math.min(corner1.getBlockZ(), corner2.getBlockZ());
-        int maxZ = Math.max(corner1.getBlockZ(), corner2.getBlockZ());
-        if (minY > maxY) throw new IllegalStateException("Map has no room for a safe player spawn");
+        long searchBlocks = 0;
+        for (Pair<Location, Location> area : goldAreas) {
+            Location first = area.getFirst();
+            Location second = area.getSecond();
+            if (!zone.containsLocation(first) || !zone.containsLocation(second)) {
+                throw new IllegalStateException("Gold areas must be inside the map and in the same world");
+            }
+            long width = (long) Math.max(first.getBlockX(), second.getBlockX())
+                    - Math.min(first.getBlockX(), second.getBlockX()) + 1;
+            long depth = (long) Math.max(first.getBlockZ(), second.getBlockZ())
+                    - Math.min(first.getBlockZ(), second.getBlockZ()) + 1;
+            if (width > MAX_SPAWN_SEARCH_BLOCKS / depth
+                    || (searchBlocks += width * depth) > MAX_SPAWN_SEARCH_BLOCKS) {
+                throw new IllegalStateException("Gold areas exceed the player spawn search limit");
+            }
+        }
 
         Set<Location> spawns = new HashSet<>();
         Map<Long, Integer> highestSolidBlocks = new HashMap<>();
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        for (int i = 0; i < RANDOM_SPAWN_ATTEMPTS && spawns.size() < playerList.size(); i++) {
-            int x = (int) random.nextLong(minX, (long) maxX + 1);
-            int y = (int) random.nextLong(minY, (long) maxY + 1);
-            int z = (int) random.nextLong(minZ, (long) maxZ + 1);
-            addSafeSpawn(spawns, highestSolidBlocks, world, x, y, z);
-        }
-        int searched = 0;
-        search:
-        for (long x = minX; x <= maxX; x++) {
-            for (long z = minZ; z <= maxZ; z++) {
-                for (int y = minY; y <= maxY; y++) {
-                    if (spawns.size() >= playerList.size() || searched++ >= MAX_SPAWN_SEARCH_BLOCKS) break search;
-                    addSafeSpawn(spawns, highestSolidBlocks, world, (int) x, y, (int) z);
+        int mapMinY = Math.min(mapCorner1.getBlockY(), mapCorner2.getBlockY());
+        int mapMaxY = Math.max(mapCorner1.getBlockY(), mapCorner2.getBlockY());
+        for (Pair<Location, Location> area : goldAreas) {
+            Location first = area.getFirst();
+            Location second = area.getSecond();
+            long y = (long) first.getBlockY() + 1;
+            if (y < world.getMinHeight() + 1L || y + 1 >= world.getMaxHeight()
+                    || y < mapMinY || y + 1 > mapMaxY) continue;
+            int minX = Math.min(first.getBlockX(), second.getBlockX());
+            int maxX = Math.max(first.getBlockX(), second.getBlockX());
+            int minZ = Math.min(first.getBlockZ(), second.getBlockZ());
+            int maxZ = Math.max(first.getBlockZ(), second.getBlockZ());
+            for (long x = minX; x <= maxX; x++) {
+                for (long z = minZ; z <= maxZ; z++) {
+                    addSafeSpawn(spawns, highestSolidBlocks, world, (int) x, (int) y, (int) z);
                 }
             }
         }
-        if (spawns.isEmpty()) {
-            throw new IllegalStateException("Could not find a safe covered spawn in the map within the search limit");
+        if (spawns.size() < playerList.size()) {
+            throw new IllegalStateException("Not enough distinct safe covered spawns in the gold areas for all players");
         }
 
-        List<Location> choices = new ArrayList<>(spawns);
-        Collections.shuffle(choices);
+        List<Location> candidates = new ArrayList<>(spawns);
+        candidates.sort(Comparator.comparingInt(Location::getBlockX)
+                .thenComparingInt(Location::getBlockY).thenComparingInt(Location::getBlockZ));
+        List<Location> choices = new ArrayList<>();
+        double[] nearestDistances = new double[candidates.size()];
+        Arrays.fill(nearestDistances, Double.POSITIVE_INFINITY);
+        int next = 0;
+        while (choices.size() < playerList.size()) {
+            Location chosen = candidates.get(next);
+            choices.add(chosen);
+            nearestDistances[next] = -1;
+            int farthest = -1;
+            for (int i = 0; i < candidates.size(); i++) {
+                if (nearestDistances[i] < 0) continue;
+                nearestDistances[i] = Math.min(nearestDistances[i], chosen.distanceSquared(candidates.get(i)));
+                if (farthest < 0 || nearestDistances[i] > nearestDistances[farthest]) farthest = i;
+            }
+            next = farthest;
+        }
+
         List<Player> teleported = new ArrayList<>();
         List<Location> originals = new ArrayList<>();
         try {
             for (int i = 0; i < playerList.size(); i++) {
                 Player player = playerList.get(i).getPlayer();
                 Location original = player.getLocation();
-                Location spawn = choices.get(i % choices.size()).clone();
+                Location spawn = choices.get(i).clone();
                 spawn.setYaw(original.getYaw());
                 spawn.setPitch(original.getPitch());
                 if (!player.teleport(spawn)) {
@@ -406,7 +436,8 @@ public class MurderMysteryGame implements Listener {
 
     public void createCorpse(Player player) {
         MMPlayer mmPlayer = getMmPlayer(player);
-        if (mmPlayer.getPlayerType() == PlayerType.detective) createDetectiveBow(player.getLocation(), player.getUniqueId());
+        if (mmPlayer.getPlayerType() == PlayerType.detective)
+            createDetectiveBow(player.getLocation(), player.getUniqueId());
         corpses.add(MurderMystery.getInstance().getCorpseManager().spawn(player).getUuid());
     }
 
@@ -603,7 +634,7 @@ public class MurderMysteryGame implements Listener {
         int goldOnGround = goldItem.stream()
                 .mapToInt(item -> item.getItemStack().getAmount())
                 .sum();
-        int limit = Math.min(10, playerList.size() * 2);
+        int limit = Math.min(playerList.size() * 2, playerList.size() * 4);
 
         if (goldOnGround < limit) {
             spawnAGold();
@@ -611,22 +642,30 @@ public class MurderMysteryGame implements Listener {
     }
 
     public void spawnAGold() {
-        Location spawnLoc = getRandomValidLocation(zone.getAllGoldLoc());
-        World world = spawnLoc.getWorld();
+        int x = playerList.size() / 2;
+        int y = playerList.size();
+        int amountSpawn = (int) (Math.random() * (y - x + 1)) + x;
+        Bukkit.getScheduler().runTask(MurderMystery.getInstance(), () -> {
+            for (int i = 0; i < amountSpawn; i++) {
+                Location spawnLoc = getRandomValidLocation(zone.getAllGoldLoc());
+                World world = spawnLoc.getWorld();
 
-        if (world == null) {
-            return;
-        }
+                if (world == null) {
+                    return;
+                }
 
-        ItemStack itemStack = new ItemStack(Material.GOLD_INGOT, 1);
+                ItemStack itemStack = new ItemStack(Material.GOLD_INGOT, 1);
 
-        Item droppedItem = world.dropItemNaturally(
-                spawnLoc,
-                itemStack
-        );
+                Item droppedItem = world.dropItemNaturally(
+                        spawnLoc,
+                        itemStack
+                );
 
-        droppedItem.setPickupDelay(20);
-        goldItem.add(droppedItem);
+                droppedItem.setPickupDelay(20);
+                goldItem.add(droppedItem);
+            }
+        });
+
     }
 
     private Location getRandomValidLocation(List<Pair<Location, Location>> locations) {

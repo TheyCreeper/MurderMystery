@@ -7,8 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MurderMysteryZone {
-    private Color CORNER_1_COLOR = Color.GREEN;
-    private Color CORNER_2_COLOR = Color.BLUE;
     private Location corner1;
     private Location corner2;
     private List<Pair<Location, Location>> goldSpawnLocations = new ArrayList<>();
@@ -41,6 +39,7 @@ public class MurderMysteryZone {
     public void addOffLimits(Location offLimit) {
         this.offLimits.add(offLimit);
     }
+
     public void remOffLimits(Location offLimit) {
         this.offLimits.remove(offLimit);
     }
@@ -74,26 +73,10 @@ public class MurderMysteryZone {
                 location.z() - corner1.z(), location.getYaw(), location.getPitch());
     }
 
-    public Location getNonNullCorner() {
-        if (corner1 == null) return corner2;
-        return corner1;
-    }
-
-    public Color getNonNullColor() {
-        if (corner1 == null) return CORNER_2_COLOR;
-        return CORNER_1_COLOR;
-    }
-
-    public Color getCORNER_1_COLOR() {
-        return CORNER_1_COLOR;
-    }
-
-    public Color getCORNER_2_COLOR() {
-        return CORNER_2_COLOR;
-    }
     public List<Pair<Location, Location>> getAllGoldLoc() {
         return goldSpawnLocations;
     }
+
     public Pair<Location, Location> getGoldSpawnLocationZone(Location goldLoc) {
         for (Pair<Location, Location> pair : goldSpawnLocations) {
             Location c1 = pair.getFirst();

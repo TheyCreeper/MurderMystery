@@ -95,13 +95,8 @@ public class ZoneCreationManager {
     }
 
     public void handleBarrierClick(PlayerInteractEvent e) {
-        switch (e.getItem().getType()) {
-            case Material.GREEN_WOOL -> {
-                setPlayerMenu(e.getPlayer(), CurrentPlayerMenu.mainMenu);
-            }
-            case Material.RED_WOOL -> {
-                // ig remove the ones that the user just placed or smt
-            }
+        if (e.getItem().getType() == Material.GREEN_WOOL) {
+            setPlayerMenu(e.getPlayer(), CurrentPlayerMenu.mainMenu);
         }
     }
 

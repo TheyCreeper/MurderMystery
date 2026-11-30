@@ -48,11 +48,12 @@ All current party members join; without a party, only the player starting the
 game joins. The existing permission for `/mmstart` still applies.
 Stopping a game with `/mmstop` restores participants' saved inventories, game
 modes, and locations. Players who disconnect during a game are restored too.
-At the start of a game, players are teleported to randomly selected safe
-locations inside the map with solid blocks overhead. Covered outdoor areas can
-also qualify. The game cannot start if no suitable location is found.
-The spawn search is bounded, so particularly large or obstructed maps may need
-more accessible floor space.
+At the start of a game, players are spread deterministically across distinct
+safe locations in the gold areas, one block above each area's first corner.
+Locations need safe floors, headroom and solid blocks overhead; covered outdoor
+areas can also qualify. The game cannot start without enough suitable locations
+for every player. The search is limited to 100,000 gold-area columns (including
+overlaps), so larger areas must be reduced before starting.
 
 Detectives and innocents can shoot the murderer with a bow to win. Shooting an
 innocent or detective eliminates both the shooter and their teammate.

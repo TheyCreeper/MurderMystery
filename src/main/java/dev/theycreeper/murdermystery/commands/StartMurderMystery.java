@@ -7,10 +7,14 @@ import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-public class StartMurderMystery implements CommandExecutor {
+import java.util.List;
+
+public class StartMurderMystery implements TabExecutor {
     @Override
     public boolean onCommand(@NotNull CommandSender commandSender, @NotNull Command command, @NotNull String s, @NotNull String @NotNull [] strings) {
         if (!(commandSender instanceof Player p)) return false;
@@ -35,5 +39,10 @@ public class StartMurderMystery implements CommandExecutor {
         }
         commandSender.sendRichMessage("Started game listeners");
         return true;
+    }
+
+    @Override
+    public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String @NotNull [] args) {
+        return SQLHandler.getInstance().getMurderMysteryZones();
     }
 }

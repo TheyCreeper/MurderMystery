@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.game;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.Pair;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -20,6 +21,7 @@ import org.mockito.MockedStatic;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -63,7 +65,7 @@ class PlayerSpawnTest {
     }
 
     @Test
-    void sharesTheOnlySafeSpotAndRejectsPositionsOutsideWorldBorder() {
+    void rejectsTooFewDistinctSpotsOutsideWorldBorderWithoutTeleporting() {
         try (Fixture f = new Fixture()) {
             f.floor(0, Material.STONE);
             f.floor(1, Material.STONE);
@@ -71,9 +73,9 @@ class PlayerSpawnTest {
                     invocation -> ((Location) invocation.getArgument(0)).getBlockX() == 1);
             Player first = f.addPlayer();
             Player second = f.addPlayer();
-            f.game.StartGame();
-            verify(first).teleport(argThat((Location location) -> location.getBlockX() == 1));
-            verify(second).teleport(argThat((Location location) -> location.getBlockX() == 1));
+            assertThrows(IllegalStateException.class, f.game::StartGame);
+            verify(first, never()).teleport(any(Location.class));
+            verify(second, never()).teleport(any(Location.class));
         }
     }
 
@@ -81,6 +83,7 @@ class PlayerSpawnTest {
     void rollsBackEarlierTeleportsWhenAPlayerCannotTeleport() {
         try (Fixture f = new Fixture()) {
             f.floor(0, Material.STONE);
+            f.floor(1, Material.STONE);
             Player first = f.addPlayer();
             Player second = f.addPlayer();
             Location original = first.getLocation();
@@ -125,6 +128,58 @@ class PlayerSpawnTest {
         }
     }
 
+    @Test
+    void spreadsPlayersAcrossGoldAreas() {
+        try (Fixture f = new Fixture()) {
+            f.zone.setCorner1(new Location(f.world, 10, 16, 0));
+            f.zone.getAllGoldLoc().clear();
+            f.zone.addGoldLocation(new Pair<>(new Location(f.world, 10, 9, 0),
+                    new Location(f.world, 8, 9, 0)));
+            f.zone.addGoldLocation(new Pair<>(new Location(f.world, 0, 9, 0),
+                    new Location(f.world, 2, 9, 0)));
+            for (int x : new int[]{0, 1, 2, 8, 9, 10}) f.floor(x, Material.STONE);
+            Player first = f.addPlayer();
+            Player second = f.addPlayer();
+            Player third = f.addPlayer();
+
+            f.game.StartGame();
+
+            verify(first).teleport(argThat((Location location) -> location.getBlockX() == 0));
+            verify(second).teleport(argThat((Location location) -> location.getBlockX() == 10));
+            verify(third).teleport(argThat((Location location) -> location.getBlockX() == 2));
+        }
+    }
+
+    @Test
+    void overlappingGoldAreasDoNotProvideDuplicateSpawns() {
+        try (Fixture f = new Fixture()) {
+            f.floor(0, Material.STONE);
+            f.zone.addGoldLocation(new Pair<>(new Location(f.world, 0, 9, 0),
+                    new Location(f.world, 0, 9, 0)));
+            Player first = f.addPlayer();
+            Player second = f.addPlayer();
+            assertThrows(IllegalStateException.class, f.game::StartGame);
+            verify(first, never()).teleport(any(Location.class));
+            verify(second, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
+    void rejectsMissingGoldAreasAndOversizedSearches() {
+        try (Fixture f = new Fixture()) {
+            Player player = f.addPlayer();
+            f.zone.getAllGoldLoc().clear();
+            assertTrue(assertThrows(IllegalStateException.class, f.game::StartGame)
+                    .getMessage().contains("no gold areas"));
+            f.zone.setCorner1(new Location(f.world, 100_000, 16, 0));
+            f.zone.addGoldLocation(new Pair<>(new Location(f.world, 0, 9, 0),
+                    new Location(f.world, 100_000, 9, 0)));
+            assertTrue(assertThrows(IllegalStateException.class, f.game::StartGame)
+                    .getMessage().contains("search limit"));
+            verify(player, never()).teleport(any(Location.class));
+        }
+    }
+
     private static class Fixture implements AutoCloseable {
         final MurderMystery plugin = mock(MurderMystery.class);
         final Server server = mock(Server.class);
@@ -148,6 +203,7 @@ class PlayerSpawnTest {
                     .thenReturn(mock(BukkitTask.class));
             when(world.getMinHeight()).thenReturn(-64);
             when(world.getMaxHeight()).thenReturn(320);
+            when(world.getUID()).thenReturn(UUID.randomUUID());
             when(world.getWorldBorder()).thenReturn(border);
             when(border.isInside(any(Location.class))).thenReturn(true);
             when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenAnswer(invocation ->
@@ -161,8 +217,9 @@ class PlayerSpawnTest {
                 }
                 return -64;
             });
-            zone.setCorner1(new Location(world, 1, 11, 0));
-            zone.setCorner2(new Location(world, 0, 10, 0));
+            zone.setCorner1(new Location(world, 1, 16, 0));
+            zone.setCorner2(new Location(world, 0, 9, 0));
+            zone.addGoldLocation(new Pair<>(new Location(world, 1, 9, 0), new Location(world, 0, 9, 0)));
         }
 
         Block block(Material material) {

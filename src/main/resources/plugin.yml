@@ -26,3 +26,6 @@ commands:
     description: Manage your party
     aliases: [p]
     usage: /party <player...> or /party <invite|accept|decline|kick> <player> or /party <leave|list|disband>
+  testparty:
+    description: Create a test party
+    usage: /testparty <number>

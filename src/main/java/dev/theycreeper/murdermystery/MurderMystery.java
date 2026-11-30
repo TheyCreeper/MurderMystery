@@ -96,6 +96,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
         Objects.requireNonNull(this.getCommand("mmedit")).setExecutor(new MMZoneEditCommand());
         Objects.requireNonNull(this.getCommand("mmupdatemaps")).setExecutor(new UpdateMapsCommand());
         Objects.requireNonNull(this.getCommand("party")).setExecutor(new PartyCommand(partyManager));
+        Objects.requireNonNull(this.getCommand("testparty")).setExecutor(new MakePartyCommand());
     }
 
     private void handleConfig() {
