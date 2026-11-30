@@ -47,7 +47,7 @@ class ZoneEditTest {
             f.manager.getZone().setCorner1(newCorner);
             f.manager.saveZone(f.player);
 
-            verify(f.database).storeZone(f.map);
+            verify(f.database).storeOrUpdateMapScheme(f.map);
             assertEquals(newCorner, f.map.getCorner1());
             f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.SURVIVAL));
             verify(f.player).teleport(f.original);
@@ -62,7 +62,7 @@ class ZoneEditTest {
         try (Fixture f = new Fixture()) {
             f.manager.setZoneEditMode(f.player, f.map);
             f.manager.cancelZoneEditing(f.player);
-            verify(f.database, never()).storeZone(any());
+            verify(f.database, never()).storeOrUpdateMapScheme(any());
             verify(f.border, times(3)).remove();
             verify(f.barrier).setType(Material.AIR, false);
             f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.SURVIVAL));
@@ -86,7 +86,7 @@ class ZoneEditTest {
     void failedSaveKeepsTheEditorOpenForCorrection() {
         try (Fixture f = new Fixture()) {
             f.manager.setZoneEditMode(f.player, f.map);
-            doThrow(new IllegalArgumentException("Invalid map")).when(f.database).storeZone(f.map);
+            doThrow(new IllegalArgumentException("Invalid map")).when(f.database).storeOrUpdateMapScheme(f.map);
             f.manager.saveZone(f.player);
             assertTrue(f.manager.isPlayerEditing(f.id));
             verify(f.player, never()).teleport(any(Location.class));

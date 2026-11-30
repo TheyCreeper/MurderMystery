@@ -2,6 +2,7 @@ package dev.theycreeper.murdermystery;
 
 import dev.theycreeper.murdermystery.commands.*;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
+import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
@@ -78,6 +79,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        WorldEditHelper.cancelPaste();
         if (gameManager != null && gameManager.hasActiveGame()) gameManager.StopGame();
         if (zoneCreationManager != null) {
             zoneCreationManager.cancelAllEditing();
@@ -92,6 +94,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
         Objects.requireNonNull(this.getCommand("mmstop")).setExecutor(new StopMurderMystery());
         Objects.requireNonNull(this.getCommand("mmnew")).setExecutor(new CreateNewMMZone());
         Objects.requireNonNull(this.getCommand("mmedit")).setExecutor(new MMZoneEditCommand());
+        Objects.requireNonNull(this.getCommand("mmupdatemaps")).setExecutor(new UpdateMapsCommand());
         Objects.requireNonNull(this.getCommand("party")).setExecutor(new PartyCommand(partyManager));
     }
 

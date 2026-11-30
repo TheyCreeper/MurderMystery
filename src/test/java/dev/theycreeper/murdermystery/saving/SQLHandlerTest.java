@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.saving;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
+import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -16,9 +17,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
@@ -68,6 +71,8 @@ class SQLHandlerTest {
         ResultSet missingYaw = mock(ResultSet.class);
         ResultSet missingPitch = mock(ResultSet.class);
         ResultSet missingGamemode = mock(ResultSet.class);
+        ResultSet schemeColumns = mock(ResultSet.class);
+        ResultSet schemeKeys = mock(ResultSet.class);
         ConfigHandler config = mock(ConfigHandler.class);
         when(config.isUsingMysql()).thenReturn(true);
         when(mysql.isValid(2)).thenReturn(true);
@@ -79,6 +84,13 @@ class SQLHandlerTest {
         when(metadata.getColumns("murdermystery", null, "location", null))
                 .thenReturn(existing, missingYaw, missingPitch);
         when(metadata.getColumns("murdermystery", null, "player", null)).thenReturn(missingGamemode);
+        when(metadata.getColumns("murdermystery", null, "map_scheme", null)).thenReturn(schemeColumns);
+        when(metadata.getImportedKeys("murdermystery", null, "map_scheme")).thenReturn(schemeKeys);
+        when(schemeColumns.next()).thenReturn(true, true, false);
+        when(schemeColumns.getString("COLUMN_NAME")).thenReturn("origin_corner_1", "origin_corner_2");
+        when(schemeKeys.next()).thenReturn(true, true, false);
+        when(schemeKeys.getString("FKCOLUMN_NAME")).thenReturn("origin_corner_1", "origin_corner_2");
+        when(schemeKeys.getString("FK_NAME")).thenReturn("fk_origin_1", "fk_origin_2");
         when(existing.next()).thenReturn(true, false);
         when(existing.getString("COLUMN_NAME")).thenReturn("WORLD");
 
@@ -92,6 +104,288 @@ class SQLHandlerTest {
         verify(statement).execute("ALTER TABLE location ADD COLUMN yaw REAL NOT NULL DEFAULT 0");
         verify(statement).execute("ALTER TABLE location ADD COLUMN pitch REAL NOT NULL DEFAULT 0");
         verify(statement).execute("ALTER TABLE player ADD COLUMN gamemode TEXT");
+        verify(statement).execute("ALTER TABLE map_scheme DROP FOREIGN KEY `fk_origin_1`, "
+                + "DROP FOREIGN KEY `fk_origin_2`, DROP COLUMN `origin_corner_1`, DROP COLUMN `origin_corner_2`");
+    }
+
+    @Test
+    void migratesLegacySchemeWithoutLosingData() throws Exception {
+        try (Statement statement = database.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+            statement.execute("DROP TABLE map_scheme");
+            statement.execute("""
+                    CREATE TABLE map_scheme (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, origin_corner_1 INTEGER NOT NULL,
+                        origin_corner_2 INTEGER NOT NULL, dest_corner_1 INTEGER NOT NULL,
+                        dest_corner_2 INTEGER NOT NULL, map_id INTEGER NOT NULL, schematic LONGBLOB NOT NULL,
+                        FOREIGN KEY(origin_corner_1) REFERENCES location(id),
+                        FOREIGN KEY(origin_corner_2) REFERENCES location(id),
+                        FOREIGN KEY(dest_corner_1) REFERENCES location(id),
+                        FOREIGN KEY(dest_corner_2) REFERENCES location(id),
+                        FOREIGN KEY(map_id) REFERENCES mm_map(id))""");
+            statement.execute("INSERT INTO mm_map (id, name) VALUES (10, 'house')");
+            statement.execute("""
+                    INSERT INTO location (id, x, y, z) VALUES
+                    (1, 1, 2, 3), (2, 4, 5, 6), (3, 7, 8, 9), (4, 10, 11, 12)""");
+            statement.execute("INSERT INTO map_scheme VALUES (20, 1, 2, 3, 4, 10, X'00FF')");
+            statement.execute("INSERT INTO map_scheme VALUES (50, 1, 2, 3, 4, 10, X'01')");
+            statement.execute("DELETE FROM map_scheme WHERE id = 50");
+        }
+
+        handler.init();
+        handler.init();
+        try (Statement statement = database.createStatement();
+             ResultSet row = statement.executeQuery("SELECT * FROM map_scheme")) {
+            assertTrue(row.next());
+            assertEquals(20, row.getLong("id"));
+            assertEquals(10, row.getLong("map_id"));
+            assertEquals(3, row.getLong("dest_corner_1"));
+            assertEquals(4, row.getLong("dest_corner_2"));
+            assertArrayEquals(new byte[]{0, (byte) 0xff}, row.getBytes("schematic"));
+            assertThrows(java.sql.SQLException.class, () -> row.findColumn("origin_corner_1"));
+            assertFalse(row.next());
+        }
+        try (Statement statement = database.createStatement();
+             ResultSet problems = statement.executeQuery("PRAGMA foreign_key_check")) {
+            assertFalse(problems.next());
+        }
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO map_scheme (dest_corner_1, dest_corner_2, map_id, schematic) VALUES (3, 4, 10, X'01')");
+            try (ResultSet row = statement.executeQuery("SELECT MAX(id) FROM map_scheme")) {
+                assertTrue(row.next());
+                assertEquals(51, row.getLong(1));
+            }
+        }
+    }
+
+    @Test
+    void refusesToDiscardCustomLegacySchemaObjects() throws Exception {
+        try (Statement statement = database.createStatement()) {
+            statement.execute("DROP TABLE map_scheme");
+            statement.execute("""
+                    CREATE TABLE map_scheme (id INTEGER PRIMARY KEY, origin_corner_1 INTEGER NOT NULL,
+                    origin_corner_2 INTEGER NOT NULL, dest_corner_1 INTEGER NOT NULL, dest_corner_2 INTEGER NOT NULL,
+                    map_id INTEGER NOT NULL, schematic BLOB NOT NULL)""");
+            statement.execute("CREATE INDEX custom_scheme_index ON map_scheme(map_id)");
+        }
+        assertThrows(IllegalStateException.class, () -> handler.init());
+        try (ResultSet columns = database.getMetaData().getColumns(null, null, "map_scheme", "origin_corner_1")) {
+            assertTrue(columns.next());
+        }
+    }
+
+    @Test
+    void updatesOnlyTheRequestedMapSchemeSchematic() throws Exception {
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO map_scheme VALUES (1, 13, 14, 21, X'01')");
+            statement.execute("INSERT INTO map_scheme VALUES (2, 33, 34, 22, X'02')");
+        }
+
+        byte[] replacement = {0, 1, (byte) 0xff};
+        handler.updateMapSchemeSchematic(1, replacement);
+        handler.updateMapSchemeSchematic(1, replacement);
+        try (Statement statement = database.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT * FROM map_scheme ORDER BY id")) {
+            assertTrue(rows.next());
+            assertArrayEquals(replacement, rows.getBytes("schematic"));
+            assertEquals(13, rows.getLong("dest_corner_1"));
+            assertEquals(14, rows.getLong("dest_corner_2"));
+            assertEquals(21, rows.getLong("map_id"));
+            assertTrue(rows.next());
+            assertArrayEquals(new byte[]{2}, rows.getBytes("schematic"));
+        }
+        assertThrows(IllegalStateException.class, () -> handler.updateMapSchemeSchematic(999, replacement));
+        assertThrows(NullPointerException.class, () -> handler.updateMapSchemeSchematic(1, null));
+    }
+
+    @Test
+    void acceptsAnUnchangedSchematicWhenTheDriverReportsNoChangedRows() throws Exception {
+        Connection connection = mock(Connection.class);
+        PreparedStatement update = mock(PreparedStatement.class);
+        PreparedStatement find = mock(PreparedStatement.class);
+        ResultSet row = mock(ResultSet.class);
+        when(connection.isValid(2)).thenReturn(true);
+        when(connection.prepareStatement("UPDATE map_scheme SET schematic = ? WHERE id = ?")).thenReturn(update);
+        when(connection.prepareStatement("SELECT id FROM map_scheme WHERE id = ?")).thenReturn(find);
+        when(find.executeQuery()).thenReturn(row);
+        when(row.next()).thenReturn(true);
+
+        assertDoesNotThrow(() -> new SQLHandler(connection, Logger.getLogger("test"))
+                .updateMapSchemeSchematic(1, new byte[]{1}));
+    }
+
+    @Test
+    void retrievesMapSchemesDirectlyByIdOrName() throws Exception {
+        bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(world);
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO mm_map (id, name) VALUES (10, 'house'), (11, 'empty')");
+            statement.execute("""
+                    INSERT INTO location (id, x, y, z, world) VALUES
+                    (1, 1, 2, 3, 'world'), (2, 4, 5, 6, 'world'),
+                    (3, 7, 8, 9, 'world'), (4, 10, 11, 12, 'world')""");
+            statement.execute("INSERT INTO map_scheme VALUES (20, 3, 4, 10, X'00FF01')");
+        }
+
+        SQLHandler.MapRegion byId = handler.getMapScheme(10);
+        SQLHandler.MapRegion byName = handler.getMapScheme("house");
+        SQLHandler.MapRegion expected = new SQLHandler.MapRegion(20, 10,
+                new Location(world, 7, 8, 9), new Location(world, 10, 11, 12), byId.schematic());
+        assertEquals(expected, byId);
+        assertArrayEquals(new byte[]{0, (byte) 0xff, 1}, byId.schematic());
+        assertArrayEquals(byId.schematic(), byName.schematic());
+        assertEquals(expected, new SQLHandler.MapRegion(byName.id(), byName.mapId(),
+                byName.destinationCorner1(),
+                byName.destinationCorner2(), byId.schematic()));
+        assertNull(handler.getMapScheme(11));
+        assertNull(handler.getMapScheme("empty"));
+        assertNull(handler.getMapScheme("missing"));
+    }
+
+    @Test
+    void resolvesMapSchemeDestinationWorldByStoredUuid() throws Exception {
+        String worldId = world.getUID().toString();
+        try (PreparedStatement location = database.prepareStatement(
+                "INSERT INTO location (id, x, y, z, world) VALUES (?, 1, 2, 3, ?)")) {
+            for (int id = 1; id <= 4; id++) {
+                location.setInt(1, id);
+                location.setString(2, worldId);
+                location.executeUpdate();
+            }
+        }
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO map_scheme VALUES (20, 1, 2, 10, X'01')");
+        }
+        assertSame(world, handler.getMapScheme(10).destinationCorner1().getWorld());
+    }
+
+    @Test
+    void retrievesEveryMapSchemeIncludingMultipleForOneMap() throws Exception {
+        assertTrue(handler.getMapSchemes().isEmpty());
+        bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(world);
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO mm_map (id, name) VALUES (10, 'house'), (11, 'other')");
+            statement.execute("""
+                    INSERT INTO location (id, x, y, z, world, yaw, pitch) VALUES
+                    (1, 1, 2, 3, 'world', 45, 10), (2, 4, 5, 6, 'world', 0, 0),
+                    (3, 7, 8, 9, NULL, 0, 0), (4, 10, 11, 12, NULL, 0, 0)""");
+            statement.execute("INSERT INTO map_scheme VALUES (20, 3, 4, 10, X'01')");
+            statement.execute("INSERT INTO map_scheme VALUES (21, 4, 3, 10, X'02')");
+            statement.execute("INSERT INTO map_scheme VALUES (22, 3, 4, 11, X'03')");
+        }
+
+        Location destination1 = new Location(null, 7, 8, 9);
+        Location destination2 = new Location(null, 10, 11, 12);
+        List<SQLHandler.MapRegion> regions = handler.getMapSchemes();
+        assertEquals(3, regions.size());
+        assertEquals(new SQLHandler.MapRegion(20, 10, destination1, destination2,
+                regions.get(0).schematic()), regions.get(0));
+        assertEquals(new SQLHandler.MapRegion(21, 10, destination2, destination1,
+                regions.get(1).schematic()), regions.get(1));
+        assertEquals(new SQLHandler.MapRegion(22, 11, destination1, destination2,
+                regions.get(2).schematic()), regions.get(2));
+        assertArrayEquals(new byte[]{1}, regions.get(0).schematic());
+        assertArrayEquals(new byte[]{2}, regions.get(1).schematic());
+        assertArrayEquals(new byte[]{3}, regions.get(2).schematic());
+    }
+
+    @Test
+    void reportsMapSchemesWithMissingLocations() throws Exception {
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO map_scheme VALUES (20, 1, 2, 10, X'01')");
+        }
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> handler.getMapSchemes());
+        assertTrue(error.getCause().getMessage().contains("missing location"));
+    }
+
+    @Test
+    void savesZoneAndSchematicTogetherAndUpdatesZoneCorners() throws Exception {
+        Location first = new Location(world, 1, 2, 3);
+        Location second = new Location(world, 4, 5, 6);
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("house");
+        zone.setCorner1(first);
+        zone.setCorner2(second);
+        zone.addGoldLocation(new Pair<>(first, second));
+        zone.addOffLimits(first);
+        try (Statement statement = database.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+        }
+
+        try (MockedStatic<WorldEditHelper> helper = mockStatic(WorldEditHelper.class)) {
+            helper.when(() -> WorldEditHelper.getRegionBytes(any(), any(), eq(world)))
+                    .thenReturn(new byte[]{1}, new byte[]{2}, new byte[]{3});
+            handler.storeOrUpdateMapScheme(zone);
+            SQLHandler.MapRegion original = handler.getMapScheme("house");
+            assertEquals(first, handler.getZone("house").getCorner1());
+            assertEquals(1, handler.getZone("house").getAllGoldLoc().size());
+            assertEquals(List.of(first), handler.getZone("house").getOffLimits());
+            assertArrayEquals(new byte[]{1}, original.schematic());
+
+            Location changed = new Location(world, 8, 9, 10);
+            zone.setCorner1(changed);
+            zone.getAllGoldLoc().clear();
+            zone.getOffLimits().clear();
+            handler.storeOrUpdateMapScheme(zone);
+            SQLHandler.MapRegion updated = handler.getMapScheme("house");
+            assertEquals(original.id(), updated.id());
+            assertEquals(changed, handler.getZone("house").getCorner1());
+            assertTrue(handler.getZone("house").getAllGoldLoc().isEmpty());
+            assertTrue(handler.getZone("house").getOffLimits().isEmpty());
+            assertEquals(original.destinationCorner1(), updated.destinationCorner1());
+            assertEquals(original.destinationCorner2(), updated.destinationCorner2());
+            assertArrayEquals(new byte[]{2}, updated.schematic());
+
+            MurderMysteryZone other = new MurderMysteryZone();
+            other.setMapName("other");
+            other.setCorner1(first);
+            other.setCorner2(second);
+            handler.storeOrUpdateMapScheme(other);
+            assertEquals(503, handler.getMapScheme("other").destinationCorner1().getX());
+        }
+    }
+
+    @Test
+    void failedSchematicSaveRollsBackMapDataAndRespectsOuterTransactions() throws Exception {
+        Location first = new Location(world, 1, 2, 3);
+        Location second = new Location(world, 4, 5, 6);
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("house");
+        zone.setCorner1(first);
+        zone.setCorner2(second);
+        try (MockedStatic<WorldEditHelper> helper = mockStatic(WorldEditHelper.class)) {
+            helper.when(() -> WorldEditHelper.getRegionBytes(any(), any(), eq(world)))
+                    .thenThrow(new IOException("failure"));
+            assertThrows(IllegalStateException.class, () -> handler.storeOrUpdateMapScheme(zone));
+            assertNull(handler.getZone("house"));
+            assertNull(handler.getMapScheme("house"));
+
+            helper.when(() -> WorldEditHelper.getRegionBytes(any(), any(), eq(world))).thenReturn(new byte[]{1});
+            handler.storeOrUpdateMapScheme(zone);
+            zone.setCorner1(new Location(world, 7, 8, 9));
+            helper.when(() -> WorldEditHelper.getRegionBytes(any(), any(), eq(world)))
+                    .thenThrow(new IOException("failure"));
+            assertThrows(IllegalStateException.class, () -> handler.storeOrUpdateMapScheme(zone));
+            assertEquals(first, handler.getZone("house").getCorner1());
+            assertArrayEquals(new byte[]{1}, handler.getMapScheme("house").schematic());
+
+            helper.when(() -> WorldEditHelper.getRegionBytes(any(), any(), eq(world))).thenReturn(new byte[]{2});
+            database.setAutoCommit(false);
+            handler.storeOrUpdateMapScheme(zone);
+            assertFalse(database.getAutoCommit());
+            database.rollback();
+            database.setAutoCommit(true);
+            assertEquals(first, handler.getZone("house").getCorner1());
+            assertArrayEquals(new byte[]{1}, handler.getMapScheme("house").schematic());
+
+            try (Statement statement = database.createStatement()) {
+                statement.execute("""
+                        CREATE TRIGGER fail_scheme BEFORE UPDATE ON map_scheme
+                        BEGIN SELECT RAISE(ABORT, 'test failure'); END""");
+            }
+            assertThrows(IllegalStateException.class, () -> handler.storeOrUpdateMapScheme(zone));
+            assertEquals(first, handler.getZone("house").getCorner1());
+            assertArrayEquals(new byte[]{1}, handler.getMapScheme("house").schematic());
+        }
     }
 
     @Test

@@ -4,6 +4,7 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
+import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -12,11 +13,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+import java.io.IOException;
 import java.sql.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class SQLHandler {
@@ -129,19 +129,18 @@ public class SQLHandler {
                     )""".formatted(autoIncrement) + engine);
 
             statement.execute("""
-                    CREATE TABLE IF NOT EXISTS map (
+                    CREATE TABLE IF NOT EXISTS map_scheme (
                         id %s,
-                        origin_corner_1 INTEGER NOT NULL,
-                        origin_corner_2 INTEGER NOT NULL,
                         dest_corner_1 INTEGER NOT NULL,
                         dest_corner_2 INTEGER NOT NULL,
                         map_id INTEGER NOT NULL,
-                        FOREIGN KEY(origin_corner_1) REFERENCES location(id),
-                        FOREIGN KEY(origin_corner_2) REFERENCES location(id),
+                        schematic LONGBLOB NOT NULL,
                         FOREIGN KEY(dest_corner_1) REFERENCES location(id),
                         FOREIGN KEY(dest_corner_2) REFERENCES location(id),
                         FOREIGN KEY(map_id) REFERENCES mm_map(id)
                     )""".formatted(autoIncrement) + engine);
+
+            migrateMapScheme(getConnection(), mysql);
 
             // Create index if it doesn't already exist
             boolean indexExists = false;
@@ -170,6 +169,86 @@ public class SQLHandler {
             logger.severe("Failed to initialize the database: " + e.getMessage());
             throw new IllegalStateException("Failed to initialize the database", e);
         }
+    }
+
+    private void migrateMapScheme(Connection database, boolean mysql) throws SQLException {
+        Set<String> columns = new HashSet<>();
+        try (ResultSet rows = database.getMetaData().getColumns(database.getCatalog(), null, "map_scheme", null)) {
+            while (rows.next()) columns.add(rows.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
+        }
+        List<String> obsolete = List.of("origin_corner_1", "origin_corner_2").stream()
+                .filter(columns::contains).toList();
+        if (obsolete.isEmpty()) return;
+
+        if (mysql) {
+            Set<String> constraints = new LinkedHashSet<>();
+            try (ResultSet keys = database.getMetaData().getImportedKeys(database.getCatalog(), null, "map_scheme")) {
+                while (keys.next()) {
+                    if (obsolete.contains(keys.getString("FKCOLUMN_NAME").toLowerCase(Locale.ROOT))) {
+                        String name = keys.getString("FK_NAME");
+                        if (name == null) throw new SQLException("Unnamed map_scheme foreign key");
+                        constraints.add(name);
+                    }
+                }
+            }
+            List<String> changes = new ArrayList<>();
+            for (String name : constraints) changes.add("DROP FOREIGN KEY `" + name.replace("`", "``") + "`");
+            for (String name : obsolete) changes.add("DROP COLUMN `" + name + "`");
+            try (Statement statement = database.createStatement()) {
+                statement.execute("ALTER TABLE map_scheme " + String.join(", ", changes));
+            }
+            return;
+        }
+
+        Set<String> expected = Set.of("id", "map_id", "dest_corner_1", "dest_corner_2", "schematic",
+                "origin_corner_1", "origin_corner_2");
+        if (!expected.containsAll(columns)) {
+            throw new SQLException("Cannot migrate map_scheme with additional columns");
+        }
+        try (Statement statement = database.createStatement();
+             ResultSet objects = statement.executeQuery("""
+                     SELECT name FROM sqlite_master
+                     WHERE tbl_name = 'map_scheme' AND type IN ('index', 'trigger')""")) {
+            if (objects.next()) throw new SQLException("Cannot migrate map_scheme with custom indexes or triggers");
+        }
+        inTransaction(database, () -> {
+            Long sequence = null;
+            try (Statement statement = database.createStatement();
+                 ResultSet row = statement.executeQuery("SELECT seq FROM sqlite_sequence WHERE name = 'map_scheme'")) {
+                if (row.next()) sequence = row.getLong(1);
+            }
+            try (Statement statement = database.createStatement()) {
+                statement.execute("""
+                        CREATE TABLE map_scheme_migration (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            dest_corner_1 INTEGER NOT NULL,
+                            dest_corner_2 INTEGER NOT NULL,
+                            map_id INTEGER NOT NULL,
+                            schematic LONGBLOB NOT NULL,
+                            FOREIGN KEY(dest_corner_1) REFERENCES location(id),
+                            FOREIGN KEY(dest_corner_2) REFERENCES location(id),
+                            FOREIGN KEY(map_id) REFERENCES mm_map(id)
+                        )""");
+                statement.execute("""
+                        INSERT INTO map_scheme_migration (id, dest_corner_1, dest_corner_2, map_id, schematic)
+                        SELECT id, dest_corner_1, dest_corner_2, map_id, schematic FROM map_scheme""");
+                statement.execute("DROP TABLE map_scheme");
+                statement.execute("ALTER TABLE map_scheme_migration RENAME TO map_scheme");
+            }
+            if (sequence != null) {
+                try (PreparedStatement update = database.prepareStatement(
+                        "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'map_scheme'")) {
+                    update.setLong(1, sequence);
+                    if (update.executeUpdate() == 0) {
+                        try (PreparedStatement insert = database.prepareStatement(
+                                "INSERT INTO sqlite_sequence (name, seq) VALUES ('map_scheme', ?)")) {
+                            insert.setLong(1, sequence);
+                            insert.executeUpdate();
+                        }
+                    }
+                }
+            }
+        });
     }
 
     private void addColumnIfMissing(Statement statement, String table, String name, String definition) throws SQLException {
@@ -273,9 +352,7 @@ public class SQLHandler {
         String name = zone.getMapName();
         try {
             Connection database = getConnection();
-            boolean previousAutoCommit = database.getAutoCommit();
-            try {
-                database.setAutoCommit(false);
+            inTransaction(database, () -> {
                 Long mapId = null;
                 try (PreparedStatement find = database.prepareStatement("SELECT id FROM mm_map WHERE name = ?")) {
                     find.setString(1, name);
@@ -315,7 +392,8 @@ public class SQLHandler {
                             DELETE FROM location WHERE id = ? AND id NOT IN (
                                 SELECT corner1 FROM map_zone UNION SELECT corner2 FROM map_zone
                                 UNION SELECT corner1 FROM map_gold UNION SELECT corner2 FROM map_gold
-                                UNION SELECT coordinate_id FROM mm_offlimit)""")) {
+                                UNION SELECT coordinate_id FROM mm_offlimit
+                                UNION SELECT dest_corner_1 FROM map_scheme UNION SELECT dest_corner_2 FROM map_scheme)""")) {
                         for (long id : oldLocations) {
                             cleanup.setLong(1, id);
                             cleanup.addBatch();
@@ -335,17 +413,7 @@ public class SQLHandler {
                         insert.executeUpdate();
                     }
                 }
-                database.commit();
-            } catch (SQLException | RuntimeException e) {
-                try {
-                    database.rollback();
-                } catch (SQLException rollbackError) {
-                    e.addSuppressed(rollbackError);
-                }
-                throw e;
-            } finally {
-                database.setAutoCommit(previousAutoCommit);
-            }
+            });
         } catch (SQLException e) {
             logger.severe("Failed to store map " + name + ": " + e.getMessage());
             throw new IllegalStateException("Failed to store map " + name, e);
@@ -371,7 +439,7 @@ public class SQLHandler {
 
     private long insertLocation(Connection database, Location location) throws SQLException {
         try (PreparedStatement insert = database.prepareStatement("INSERT INTO location (world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?)")) {
-            insert.setString(1, location.getWorld().getUID().toString());
+            insert.setString(1, location.getWorld() == null ? null : location.getWorld().getUID().toString());
             insert.setDouble(2, location.getX());
             insert.setDouble(3, location.getY());
             insert.setDouble(4, location.getZ());
@@ -440,9 +508,9 @@ public class SQLHandler {
     }
 
     private void setPlayerLocation(Connection database, UUID uuid, Location location) throws SQLException {
-        String sql = ConfigHandler.getInstance().isUsingMysql() ? 
-            "INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE world = VALUES(world), x = VALUES(x), y = VALUES(y), z = VALUES(z), yaw = VALUES(yaw), pitch = VALUES(pitch)" :
-            "INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET world = excluded.world, x = excluded.x, y = excluded.y, z = excluded.z, yaw = excluded.yaw, pitch = excluded.pitch";
+        String sql = ConfigHandler.getInstance().isUsingMysql() ?
+                "INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE world = VALUES(world), x = VALUES(x), y = VALUES(y), z = VALUES(z), yaw = VALUES(yaw), pitch = VALUES(pitch)" :
+                "INSERT INTO player_location (uuid, world, x, y, z, yaw, pitch) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET world = excluded.world, x = excluded.x, y = excluded.y, z = excluded.z, yaw = excluded.yaw, pitch = excluded.pitch";
         try (PreparedStatement statement = database.prepareStatement(sql)) {
             statement.setString(1, uuid.toString());
             statement.setString(2, location.getWorld().getUID().toString());
@@ -487,8 +555,8 @@ public class SQLHandler {
             try {
                 database.setAutoCommit(false);
                 String ensurePlayerSql = ConfigHandler.getInstance().isUsingMysql() ?
-                    "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE realname = VALUES(realname), gamemode = VALUES(gamemode)" :
-                    "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET realname = excluded.realname, gamemode = excluded.gamemode";
+                        "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE realname = VALUES(realname), gamemode = VALUES(gamemode)" :
+                        "INSERT INTO player (uuid, realname, gamemode) VALUES (?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET realname = excluded.realname, gamemode = excluded.gamemode";
                 try (PreparedStatement ensurePlayer = database.prepareStatement(ensurePlayerSql); PreparedStatement deleteInventory = database.prepareStatement("DELETE FROM inventory_item WHERE uuid = ?"); PreparedStatement insertItem = database.prepareStatement("INSERT INTO inventory_item (uuid, slot, material, amount, item_data) VALUES (?, ?, ?, ?, ?)")) {
                     ensurePlayer.setString(1, uuid.toString());
                     ensurePlayer.setString(2, player.getName());
@@ -530,6 +598,277 @@ public class SQLHandler {
             throw new IllegalStateException("Failed to store inventory for " + uuid, e);
         }
     }
+
+    //region MapScheme
+    public record MapRegion(long id, long mapId, Location destinationCorner1,
+                            Location destinationCorner2, byte[] schematic) {
+    }
+
+    public synchronized void storeOrUpdateMapScheme(MurderMysteryZone zone) {
+        try {
+            Connection database = getConnection();
+            inTransaction(database, () -> {
+                storeZone(zone);
+                storeMapScheme(zone.getMapName(), zone.getCorner1(), zone.getCorner2());
+            });
+        } catch (SQLException e) {
+            logger.severe("Failed to store map and schematic: " + e.getMessage());
+            throw new IllegalStateException("Failed to store map and schematic", e);
+        }
+    }
+
+    /**
+     * Replaces the schematic for a map_scheme row identified by its primary key.
+     */
+    public synchronized void updateMapSchemeSchematic(long schemeId, byte[] schematic) {
+        Objects.requireNonNull(schematic, "Schematic must not be null");
+        try {
+            Connection database = getConnection();
+            try (PreparedStatement update = database.prepareStatement(
+                    "UPDATE map_scheme SET schematic = ? WHERE id = ?")) {
+                update.setBytes(1, schematic);
+                update.setLong(2, schemeId);
+                if (update.executeUpdate() == 0) {
+                    try (PreparedStatement find = database.prepareStatement(
+                            "SELECT id FROM map_scheme WHERE id = ?")) {
+                        find.setLong(1, schemeId);
+                        try (ResultSet row = find.executeQuery()) {
+                            if (!row.next()) throw new IllegalStateException("No map scheme with id " + schemeId);
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            logger.severe("Failed to update schematic for map scheme " + schemeId + ": " + e.getMessage());
+            throw new IllegalStateException("Failed to update schematic for map scheme " + schemeId, e);
+        }
+    }
+
+    /**
+     * Creates or updates the region associated with an existing mm_map name.
+     * Updating a region leaves its destination corners unchanged.
+     */
+    public synchronized void storeMapScheme(String mapName, Location corner1, Location corner2) {
+        if (mapName == null || mapName.isBlank()) {
+            throw new IllegalArgumentException("Map name must not be blank");
+        }
+        validateOrigin(corner1, corner2);
+        try {
+            Connection database = getConnection();
+            inTransaction(database, () -> {
+                long mapId = requireMapId(database, mapName);
+                MapRegion existing = findMap(database, mapId);
+                byte[] schematicBytes;
+                try {
+                    schematicBytes = WorldEditHelper.getRegionBytes(corner1, corner2, corner1.getWorld());
+                } catch (IOException e) {
+                    logger.severe("Failed to serialize schematic for map " + mapName + ": " + e.getMessage());
+                    throw new IllegalStateException("Failed to serialize schematic for map " + mapName, e);
+                }
+                if (existing == null) {
+                    double startX = nextDestinationX(database);
+                    double minX = Math.min(corner1.x(), corner2.x());
+                    long dest1 = insertLocation(database, destinationCorner(corner1, startX, minX));
+                    long dest2 = insertLocation(database, destinationCorner(corner2, startX, minX));
+                    try (PreparedStatement insert = database.prepareStatement("""
+                            INSERT INTO map_scheme (map_id, dest_corner_1, dest_corner_2, schematic)
+                            VALUES (?, ?, ?, ?)""")) {
+                        insert.setLong(1, mapId);
+                        insert.setLong(2, dest1);
+                        insert.setLong(3, dest2);
+                        insert.setBytes(4, schematicBytes);
+                        insert.executeUpdate();
+                    }
+                } else {
+                    updateMapSchemeSchematic(existing.id(), schematicBytes);
+                }
+            });
+        } catch (SQLException e) {
+            logger.severe("Failed to store map " + mapName + ": " + e.getMessage());
+            throw new IllegalStateException("Failed to store map " + mapName, e);
+        }
+    }
+
+    /**
+     * Returns the region associated with an mm_map ID, or null if none has been stored.
+     */
+    public synchronized MapRegion getMapScheme(long mapId) {
+        try {
+            return findMap(getConnection(), mapId);
+        } catch (SQLException e) {
+            logger.severe("Failed to retrieve map " + mapId + ": " + e.getMessage());
+            throw new IllegalStateException("Failed to retrieve map " + mapId, e);
+        }
+    }
+
+    /**
+     * Returns the region associated with an mm_map name, or null if none has been stored.
+     */
+    public synchronized MapRegion getMapScheme(String mapName) {
+        if (mapName == null || mapName.isBlank()) {
+            throw new IllegalArgumentException("Map name must not be blank");
+        }
+        try {
+            Connection database = getConnection();
+            OptionalLong mapId = findMapId(database, mapName);
+            return mapId.isPresent() ? findMap(database, mapId.getAsLong()) : null;
+        } catch (SQLException e) {
+            logger.severe("Failed to retrieve map " + mapName + ": " + e.getMessage());
+            throw new IllegalStateException("Failed to retrieve map " + mapName, e);
+        }
+    }
+    /**
+     * Returns every stored map region, ordered by scheme ID.
+     */
+    public synchronized List<MapRegion> getMapSchemes() {
+        List<MapRegion> regions = new ArrayList<>();
+        try (Statement statement = getConnection().createStatement();
+             ResultSet rows = statement.executeQuery(MAP_REGION_QUERY + " ORDER BY m.id")) {
+            while (rows.next()) {
+                regions.add(readMapRegion(rows));
+            }
+            return regions;
+        } catch (SQLException e) {
+            logger.severe("Failed to retrieve map schemes: " + e.getMessage());
+            throw new IllegalStateException("Failed to retrieve map schemes", e);
+        }
+    }
+
+    private void validateOrigin(Location first, Location second) {
+        Objects.requireNonNull(first, "First origin corner must not be null");
+        Objects.requireNonNull(second, "Second origin corner must not be null");
+        if (first.getWorld() == null || !first.getWorld().equals(second.getWorld())) {
+            throw new IllegalArgumentException("Origin corners must have the same world");
+        }
+        for (Location location : List.of(first, second)) {
+            if (!Double.isFinite(location.x()) || !Double.isFinite(location.y()) || !Double.isFinite(location.z())
+                    || !Float.isFinite(location.getYaw()) || !Float.isFinite(location.getPitch())) {
+                throw new IllegalArgumentException("Origin coordinates must be finite");
+            }
+        }
+    }
+
+    private Location destinationCorner(Location origin, double startX, double minX) {
+        double x = startX + (Math.floor(origin.x()) - Math.floor(minX));
+        if (!Double.isFinite(x)) throw new IllegalArgumentException("Destination X is not finite");
+        return new Location(null, x, origin.y(), origin.z(), origin.getYaw(), origin.getPitch());
+    }
+
+    private double nextDestinationX(Connection database) throws SQLException {
+        try (Statement statement = database.createStatement();
+             ResultSet row = statement.executeQuery("""
+                     SELECT MAX(x) FROM (
+                         SELECT l.x FROM map_scheme m JOIN location l ON l.id = m.dest_corner_1
+                         UNION ALL
+                         SELECT l.x FROM map_scheme m JOIN location l ON l.id = m.dest_corner_2
+                     ) destinations""")) {
+            row.next();
+            double highest = row.getDouble(1);
+            return row.wasNull() ? 0 : highest + 500;
+        }
+    }
+
+
+    private static final String MAP_REGION_QUERY = """
+                SELECT m.id, m.map_id, m.schematic,
+                    c.id AS c_id, d.id AS d_id,
+                    c.world AS c_world, c.x AS c_x, c.y AS c_y, c.z AS c_z, c.yaw AS c_yaw, c.pitch AS c_pitch,
+                    d.world AS d_world, d.x AS d_x, d.y AS d_y, d.z AS d_z, d.yaw AS d_yaw, d.pitch AS d_pitch
+                FROM map_scheme m
+                LEFT JOIN location c ON c.id = m.dest_corner_1
+                LEFT JOIN location d ON d.id = m.dest_corner_2""";
+
+    private MapRegion findMap(Connection database, long mapId) throws SQLException {
+        try (PreparedStatement statement = database.prepareStatement(
+                MAP_REGION_QUERY + " WHERE m.map_id = ? ORDER BY m.id")) {
+            statement.setLong(1, mapId);
+            try (ResultSet row = statement.executeQuery()) {
+                if (!row.next()) return null;
+                MapRegion region = readMapRegion(row);
+                if (row.next()) throw new IllegalStateException("Multiple regions for map " + mapId);
+                return region;
+            }
+        }
+    }
+
+    private MapRegion readMapRegion(ResultSet row) throws SQLException {
+        for (String prefix : List.of("c_", "d_")) {
+            if (row.getObject(prefix + "id") == null) {
+                throw new SQLException("Map scheme " + row.getLong("id") + " references a missing location");
+            }
+        }
+        return new MapRegion(row.getLong("id"), row.getLong("map_id"),
+                readMapLocation(row, "c_"), readMapLocation(row, "d_"), row.getBytes("schematic"));
+    }
+
+    private Location readMapLocation(ResultSet row, String prefix) throws SQLException {
+        String worldId = row.getString(prefix + "world");
+        World world = null;
+        if (worldId != null) {
+            try {
+                world = Bukkit.getWorld(UUID.fromString(worldId));
+            } catch (IllegalArgumentException e) {
+                world = Bukkit.getWorld(worldId);
+            }
+        }
+        return new Location(world, row.getDouble(prefix + "x"),
+                row.getDouble(prefix + "y"), row.getDouble(prefix + "z"),
+                row.getFloat(prefix + "yaw"), row.getFloat(prefix + "pitch"));
+
+    }
+
+    private long requireMapId(Connection database, String mapName) throws SQLException {
+        return findMapId(database, mapName)
+                .orElseThrow(() -> new IllegalArgumentException("No mm_map named " + mapName));
+    }
+
+    private OptionalLong findMapId(Connection database, String mapName) throws SQLException {
+        try (PreparedStatement statement = database.prepareStatement("SELECT id FROM mm_map WHERE name = ?")) {
+            statement.setString(1, mapName);
+            try (ResultSet row = statement.executeQuery()) {
+                if (!row.next()) return OptionalLong.empty();
+                long mapId = row.getLong(1);
+                if (row.next()) throw new IllegalStateException("Multiple mm_maps named " + mapName);
+                return OptionalLong.of(mapId);
+            }
+        }
+    }
+
+    private boolean isSqlite(Connection database) throws SQLException {
+        return database.getMetaData().getDatabaseProductName().equalsIgnoreCase("SQLite");
+    }
+
+    @FunctionalInterface
+    private interface SqlOperation {
+        void run() throws SQLException;
+    }
+
+    private void inTransaction(Connection database, SqlOperation operation) throws SQLException {
+        boolean autoCommit = database.getAutoCommit();
+        Savepoint savepoint = null;
+        if (autoCommit) {
+            database.setAutoCommit(false);
+        } else {
+            savepoint = database.setSavepoint();
+        }
+        try {
+            operation.run();
+            if (autoCommit) database.commit();
+            else database.releaseSavepoint(savepoint);
+        } catch (SQLException | RuntimeException e) {
+            try {
+                if (autoCommit) database.rollback();
+                else database.rollback(savepoint);
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
+            throw e;
+        } finally {
+            if (autoCommit) database.setAutoCommit(true);
+        }
+    }
+
+    //endregion MapScheme
 
     private Connection getConnection() throws SQLException {
         if (connection == null || connection.isClosed() || !connection.isValid(2)) {

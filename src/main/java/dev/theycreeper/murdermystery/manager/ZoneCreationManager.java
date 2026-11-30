@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
+import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;
@@ -123,6 +124,14 @@ public class ZoneCreationManager {
         addHighlight(tempGoldCorner1, tempGoldCorner2, Color.YELLOW, "goldZoneTemp", true);
     }
 
+    private Location getRelativeLocation(Location loc) {
+        Location corner1 = zone.getCorner1();
+        double x = loc.x() - corner1.getBlockX();
+        double z = loc.y() - corner1.getBlockz();
+        double y = loc.z() - corner1.getBlockY();
+        return new Location(corner1.getWorld(), x, y, z);
+    }
+
     private void removeGoldCornerZone(Location loc) {
         zone.removeGoldLocationZone(loc);
         if (tempGoldCorner1 != null && tempGoldCorner2 != null &&
@@ -187,6 +196,7 @@ public class ZoneCreationManager {
     }
 
     public void setZoneCreationMode(Player player, String mapName) {
+        if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
         if (SQLHandler.getInstance().getMurderMysteryZones().contains(mapName)) {
             setZoneEditMode(player, SQLHandler.getInstance().getZone(mapName));
@@ -198,6 +208,7 @@ public class ZoneCreationManager {
     }
 
     public void setZoneEditMode(Player player, MurderMysteryZone map) {
+        if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
         if (!loadMap(map)) {
             throw new IllegalStateException("Barrier locations are obstructed and highlighted in red");
@@ -237,7 +248,7 @@ public class ZoneCreationManager {
 
     public void saveZone(Player p) {
         try {
-            SQLHandler.getInstance().storeZone(zone);
+            SQLHandler.getInstance().storeOrUpdateMapScheme(zone);
         } catch (IllegalArgumentException | IllegalStateException e) {
             p.sendMessage("Could not save map: " + e.getMessage());
             return;

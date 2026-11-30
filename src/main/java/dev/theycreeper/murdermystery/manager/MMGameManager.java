@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.manager;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
+import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 
@@ -16,6 +17,7 @@ public class MMGameManager implements Listener {
 
     public boolean StartGame(ArrayList<Player> p, MurderMysteryZone map) {
         if (hasActiveGame()) throw new IllegalStateException("A game is already running");
+        if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         ZoneCreationManager zones = MurderMystery.getInstance().getZoneCreationManager();
         if (zones.hasEditors()) {
             throw new IllegalStateException("Finish editing maps before starting a game");

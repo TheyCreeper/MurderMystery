@@ -4,6 +4,7 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.PlayerType;
+import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MMGameManagerTest {
+    @Test
+    void mapPasteBlocksStartingGamesAndEditing() {
+        try (MockedStatic<WorldEditHelper> helper = mockStatic(WorldEditHelper.class)) {
+            helper.when(WorldEditHelper::isPasting).thenReturn(true);
+            assertThrows(IllegalStateException.class, () ->
+                    new MMGameManager().StartGame(new ArrayList<>(), new MurderMysteryZone()));
+            ZoneCreationManager zones = new ZoneCreationManager();
+            Player player = mock(Player.class);
+            assertThrows(IllegalStateException.class, () -> zones.setZoneCreationMode(player, "map"));
+            assertThrows(IllegalStateException.class, () -> zones.setZoneEditMode(player, new MurderMysteryZone()));
+        }
+    }
+
     @Test
     void mapEditingBlocksStartingAnyGame() {
         MurderMystery plugin = mock(MurderMystery.class);

@@ -7,7 +7,23 @@ one. The editor displays the saved map and gold-area boundaries and loads its
 barriers. Use the menu tools to change them; green wool saves, and red wool
 cancels. Your inventory, game mode, and location are restored when editing
 ends. Only one map can be edited at a time, and games cannot start while an
-editor is active.
+editor is active. Saving stores the map data and its schematic together; if
+either fails, neither update is committed.
+
+On an origin server, `/mmupdatemaps <map>` copies the map scheme's saved
+map boundaries from `map_zone` into the database as a schematic. On a
+destination server, the command pastes it into the loaded world named `world`
+over multiple ticks. Destination locations may have a null world UUID because
+the destination server selects that world locally. The map scheme must already
+exist, and WorldEdit must be installed. A failed or interrupted paste may leave
+the world partially updated; rerunning the command pastes it again and may
+duplicate entities from completed batches. Games and map editing are blocked
+while a paste is running.
+
+Back up the database before upgrading. The plugin migrates `map_scheme` to
+remove the origin corner columns; upgrade origin and destination servers
+together when they share a database. SQLite migrations stop rather than discard
+custom columns, indexes, or triggers on that table.
 
 ## Parties
 

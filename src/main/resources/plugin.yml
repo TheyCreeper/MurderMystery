@@ -3,6 +3,7 @@ version: 1.0.0
 main: dev.theycreeper.murdermystery.MurderMystery
 api-version: '26.3'
 description: Simple MurderMystery plugin
+depend: [WorldEdit]
 commands:
   mmstart:
     permission: murdermystery.commands.mmstart
@@ -17,6 +18,10 @@ commands:
     permission: murdermystery.commands.mmedit
     description: Edit an existing mm map
     usage: /mmedit <map>
+  mmupdatemaps:
+    permission: murdermystery.commands.mmupdatemaps
+    description: Update a map schematic
+    usage: /mmupdatemaps <map>
   party:
     description: Manage your party
     aliases: [p]

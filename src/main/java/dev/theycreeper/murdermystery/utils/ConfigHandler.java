@@ -12,7 +12,7 @@ public class ConfigHandler {
     private List<String> allowedMaterials;
     private int minGoldForBow;
     private boolean mysql;
-    private String ip, name, username, password;
+    private String ip, name, username, password, serverType;
 
     public static ConfigHandler getInstance() {
         if (instance == null) instance = new ConfigHandler();
@@ -30,6 +30,7 @@ public class ConfigHandler {
         name = config.getString("mysql.name");
         username = config.getString("mysql.username");
         password = config.getString("mysql.password");
+        serverType = config.getString("server-type");
     }
 
     public int getMinGoldForBow() {
@@ -54,6 +55,10 @@ public class ConfigHandler {
 
     public String getPassword() {
         return password;
+    }
+
+    public String getServerType() {
+        return serverType;
     }
 
     public boolean isUsingMysql() {
