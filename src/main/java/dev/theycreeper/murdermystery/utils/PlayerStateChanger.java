@@ -45,10 +45,12 @@ public class PlayerStateChanger {
         ItemStack stickMenuItem = getCustomItemName(Material.STICK, "Area Selection");
         ItemStack goldMenuItem = getCustomItemName(Material.GOLD_INGOT, "Gold spawn area");
         ItemStack barrierMenuItem = getCustomItemName(Material.BARRIER, "Off-limit zones");
+        ItemStack spawnPointItem = getCustomItemName(Material.BLAZE_ROD, "Lobby spawn");
 
         inv.setItem(0, stickMenuItem);
         inv.setItem(1, goldMenuItem);
         inv.setItem(2, barrierMenuItem);
+        inv.setItem(3, spawnPointItem);
         inv.setItem(7, getCustomItemName(Material.GREEN_WOOL, "Confirm"));
         inv.setItem(8, getCustomItemName(Material.RED_WOOL, "Cancel"));
     }

@@ -25,12 +25,22 @@ public class ZoneCreationManager {
 
     public void handleClickEvent(PlayerInteractEvent e) {
         if (e.getItem() == null) return;
+        if (e.getItem().getType() == Material.BLAZE_ROD) {
+            handleSetSpawnLoc(e);
+            return;
+        }
         switch (playerMode.get(e.getPlayer().getUniqueId())) {
             case CurrentPlayerMenu.mainMenu -> handleMainMenuClick(e);
             case CurrentPlayerMenu.goldZoneEdit -> handleGoldAreaClick(e);
             case CurrentPlayerMenu.zoneEdit -> handleAreaSelectionMenuClick(e);
             case CurrentPlayerMenu.offLimitZoneEdit -> handleBarrierClick(e);
         }
+    }
+
+    private void handleSetSpawnLoc(PlayerInteractEvent e) {
+        zone.setLobbySpawnPoint(e.getInteractionPoint());
+        removeDisplays("spawnpoint");
+        addHighlight(e.getInteractionPoint(), e.getInteractionPoint(), Color.LIME, "spawnpoint", false);
     }
 
     public void handleMainMenuClick(PlayerInteractEvent e) {
@@ -176,6 +186,7 @@ public class ZoneCreationManager {
         removeDisplays("zone");
         removeDisplays("goldZone");
         removeDisplays("goldZoneTemp");
+        removeDisplays("spawnpoint");
     }
 
     public void removeDisplays(String name) {

@@ -11,6 +11,7 @@ public class MurderMysteryZone {
     private Location corner2;
     private List<Pair<Location, Location>> goldSpawnLocations = new ArrayList<>();
     private ArrayList<Location> offLimits = new ArrayList<>();
+    private Location lobbySpawnPoint;
     private String mapName;
 
     public MurderMysteryZone() {
@@ -26,6 +27,10 @@ public class MurderMysteryZone {
 
     public void setCorner2(Location corner2) {
         this.corner2 = corner2;
+    }
+
+    public void setLobbySpawnPoint(Location lobbySpawnPoint) {
+        this.lobbySpawnPoint = lobbySpawnPoint;
     }
 
     public void addGoldLocation(Pair<Location, Location> goldSpawnLocation) {
@@ -54,6 +59,10 @@ public class MurderMysteryZone {
 
     public Location getCorner2() {
         return corner2;
+    }
+
+    public Location getLobbySpawnPoint() {
+        return lobbySpawnPoint;
     }
 
     public boolean containsLocation(Location location) {

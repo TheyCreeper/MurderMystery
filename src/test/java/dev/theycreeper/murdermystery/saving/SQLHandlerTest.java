@@ -71,6 +71,7 @@ class SQLHandlerTest {
         ResultSet missingYaw = mock(ResultSet.class);
         ResultSet missingPitch = mock(ResultSet.class);
         ResultSet missingGamemode = mock(ResultSet.class);
+        ResultSet missingMapZoneSpawnPoint = mock(ResultSet.class);
         ResultSet schemeColumns = mock(ResultSet.class);
         ResultSet schemeKeys = mock(ResultSet.class);
         ConfigHandler config = mock(ConfigHandler.class);
@@ -84,6 +85,7 @@ class SQLHandlerTest {
         when(metadata.getColumns("murdermystery", null, "location", null))
                 .thenReturn(existing, missingYaw, missingPitch);
         when(metadata.getColumns("murdermystery", null, "player", null)).thenReturn(missingGamemode);
+        when(metadata.getColumns("murdermystery", null, "map_zone", null)).thenReturn(missingMapZoneSpawnPoint);
         when(metadata.getColumns("murdermystery", null, "map_scheme", null)).thenReturn(schemeColumns);
         when(metadata.getImportedKeys("murdermystery", null, "map_scheme")).thenReturn(schemeKeys);
         when(schemeColumns.next()).thenReturn(true, true, false);
@@ -104,6 +106,7 @@ class SQLHandlerTest {
         verify(statement).execute("ALTER TABLE location ADD COLUMN yaw REAL NOT NULL DEFAULT 0");
         verify(statement).execute("ALTER TABLE location ADD COLUMN pitch REAL NOT NULL DEFAULT 0");
         verify(statement).execute("ALTER TABLE player ADD COLUMN gamemode TEXT");
+        verify(statement).execute("ALTER TABLE map_zone ADD COLUMN spawn_point_id INTEGER");
         verify(statement).execute("ALTER TABLE map_scheme DROP FOREIGN KEY `fk_origin_1`, "
                 + "DROP FOREIGN KEY `fk_origin_2`, DROP COLUMN `origin_corner_1`, DROP COLUMN `origin_corner_2`");
     }
@@ -459,11 +462,13 @@ class SQLHandlerTest {
     void roundTripsAndReplacesAllMapData() throws Exception {
         Location first = new Location(world, -1.25, 70.5, 2.75, 35, -12);
         Location second = new Location(world, 20, 90, 30);
+        Location spawnPoint = new Location(world, 12.5, 72, -3.25, 80, 10);
         Location gold = new Location(world, 4.5, 71, 6);
         MurderMysteryZone zone = new MurderMysteryZone();
         zone.setMapName("map 'one'");
         zone.setCorner1(first);
         zone.setCorner2(second);
+        zone.setLobbySpawnPoint(spawnPoint);
         zone.addGoldLocation(new Pair<>(gold, second));
         zone.addOffLimits(first);
         zone.addOffLimits(gold);
@@ -474,6 +479,7 @@ class SQLHandlerTest {
         MurderMysteryZone loaded = handler.getZone("map 'one'");
         assertEquals(first, loaded.getCorner1());
         assertEquals(second, loaded.getCorner2());
+        assertEquals(spawnPoint, loaded.getLobbySpawnPoint());
         assertEquals(gold, loaded.getAllGoldLoc().getFirst().getFirst());
         assertEquals(second, loaded.getAllGoldLoc().getFirst().getSecond());
         assertEquals(List.of(first, gold), loaded.getOffLimits());
@@ -489,7 +495,7 @@ class SQLHandlerTest {
         try (Statement statement = database.createStatement();
              var rows = statement.executeQuery("SELECT COUNT(*) FROM location")) {
             assertTrue(rows.next());
-            assertEquals(2, rows.getInt(1));
+            assertEquals(3, rows.getInt(1));
         }
     }
 

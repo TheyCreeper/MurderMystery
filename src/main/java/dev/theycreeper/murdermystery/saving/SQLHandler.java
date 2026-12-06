@@ -113,9 +113,11 @@ public class SQLHandler {
                         id %s,
                         corner1 INTEGER NOT NULL,
                         corner2 INTEGER NOT NULL,
+                        spawn_point_id INTEGER NOT NULL,
                         map_id INTEGER,
                         FOREIGN KEY(corner1) REFERENCES location(id),
                         FOREIGN KEY(corner2) REFERENCES location(id),
+                        FOREIGN KEY(spawn_point_id) REFERENCES location(id),
                         FOREIGN KEY(map_id) REFERENCES mm_map(id)
                     )""".formatted(autoIncrement) + engine);
 
@@ -165,6 +167,8 @@ public class SQLHandler {
             addColumnIfMissing(statement, "location", "yaw", "REAL NOT NULL DEFAULT 0");
             addColumnIfMissing(statement, "location", "pitch", "REAL NOT NULL DEFAULT 0");
             addColumnIfMissing(statement, "player", "gamemode", "TEXT");
+            addColumnIfMissing(statement, "map_zone", "spawn_point_id", "INTEGER");
+            statement.executeUpdate("UPDATE map_zone SET spawn_point_id = corner1 WHERE spawn_point_id IS NULL");
         } catch (SQLException e) {
             logger.severe("Failed to initialize the database: " + e.getMessage());
             throw new IllegalStateException("Failed to initialize the database", e);
@@ -290,13 +294,17 @@ public class SQLHandler {
                     }
                     Location first = corners.getFirst().getFirst();
                     Location second = corners.getFirst().getSecond();
+                    double dx = 0;
+                    double dy = 0;
+                    double dz = 0;
+                    World world = null;
                     if (destination) {
-                        World world = Bukkit.getWorld("world");
+                        world = Bukkit.getWorld("world");
                         if (world == null) throw new IllegalStateException("Destination world 'world' is not loaded");
                         Location paste = getDestinationAnchor(database, mapId);
-                        double dx = (double) paste.getBlockX() - Math.min(first.getBlockX(), second.getBlockX());
-                        double dy = (double) paste.getBlockY() - Math.min(first.getBlockY(), second.getBlockY());
-                        double dz = (double) paste.getBlockZ() - Math.min(first.getBlockZ(), second.getBlockZ());
+                        dx = (double) paste.getBlockX() - Math.min(first.getBlockX(), second.getBlockX());
+                        dy = (double) paste.getBlockY() - Math.min(first.getBlockY(), second.getBlockY());
+                        dz = (double) paste.getBlockZ() - Math.min(first.getBlockZ(), second.getBlockZ());
                         first = new Location(world, first.x() + dx, first.y() + dy, first.z() + dz,
                                 first.getYaw(), first.getPitch());
                         second = new Location(world, second.x() + dx, second.y() + dy, second.z() + dz,
@@ -304,6 +312,23 @@ public class SQLHandler {
                     }
                     zone.setCorner1(first);
                     zone.setCorner2(second);
+                    try (PreparedStatement spawn = database.prepareStatement("""
+                            SELECT l.* FROM map_zone z LEFT JOIN location l ON l.id = z.spawn_point_id
+                            WHERE z.map_id = ? ORDER BY z.id""")) {
+                        spawn.setLong(1, mapId);
+                        try (ResultSet location = spawn.executeQuery()) {
+                            if (!location.next()) throw new IllegalStateException("Map " + name + " has no spawn point");
+                            Location spawnPoint = destination
+                                    ? readCoordinates(location, "", null)
+                                    : readLocation(location, "");
+                            if (destination) {
+                                spawnPoint = new Location(world, spawnPoint.x() + dx, spawnPoint.y() + dy,
+                                        spawnPoint.z() + dz, spawnPoint.getYaw(), spawnPoint.getPitch());
+                            }
+                            zone.setLobbySpawnPoint(spawnPoint);
+                            if (location.next()) throw new IllegalStateException("Map " + name + " has multiple spawn points");
+                        }
+                    }
                     getLocationPairs(database, "map_gold", mapId, first, false).forEach(zone::addGoldLocation);
                     try (PreparedStatement offLimits = database.prepareStatement("""
                             SELECT l.* FROM mm_offlimit o LEFT JOIN location l ON l.id = o.coordinate_id
@@ -395,6 +420,9 @@ public class SQLHandler {
         validateLocation(zone.getCorner1());
         validateLocation(zone.getCorner2());
         validateOrigin(zone.getCorner1(), zone.getCorner2());
+        Location spawnPoint = zone.getLobbySpawnPoint() == null ? zone.getCorner1() : zone.getLobbySpawnPoint();
+        validateLocation(spawnPoint);
+        spawnPoint.checkFinite();
         for (Pair<Location, Location> gold : zone.getAllGoldLoc()) {
             if (gold == null) throw new IllegalArgumentException("Gold area must have two corners");
             validateMapMember(zone, gold.getFirst(), "Gold area");
@@ -427,10 +455,11 @@ public class SQLHandler {
                     try (PreparedStatement locations = database.prepareStatement("""
                             SELECT corner1 FROM map_zone WHERE map_id = ?
                             UNION SELECT corner2 FROM map_zone WHERE map_id = ?
+                            UNION SELECT spawn_point_id FROM map_zone WHERE map_id = ?
                             UNION SELECT corner1 FROM map_gold WHERE map_id = ?
                             UNION SELECT corner2 FROM map_gold WHERE map_id = ?
                             UNION SELECT coordinate_id FROM mm_offlimit WHERE map_id = ?""")) {
-                        for (int i = 1; i <= 5; i++) locations.setLong(i, mapId);
+                        for (int i = 1; i <= 6; i++) locations.setLong(i, mapId);
                         try (ResultSet rows = locations.executeQuery()) {
                             while (rows.next()) oldLocations.add(rows.getLong(1));
                         }
@@ -454,7 +483,19 @@ public class SQLHandler {
                         cleanup.executeBatch();
                     }
                 }
-                insertLocationPair(database, "map_zone", mapId, zone.getCorner1(), zone.getCorner2());
+                long corner1Id = insertLocation(database, zone.getCorner1());
+                long corner2Id = insertLocation(database, zone.getCorner2());
+                long spawnPointId = zone.getLobbySpawnPoint() == null
+                        ? corner1Id
+                        : insertLocation(database, spawnPoint);
+                try (PreparedStatement insert = database.prepareStatement("""
+                        INSERT INTO map_zone (map_id, corner1, corner2, spawn_point_id) VALUES (?, ?, ?, ?)""")) {
+                    insert.setLong(1, mapId);
+                    insert.setLong(2, corner1Id);
+                    insert.setLong(3, corner2Id);
+                    insert.setLong(4, spawnPointId);
+                    insert.executeUpdate();
+                }
                 for (Pair<Location, Location> gold : zone.getAllGoldLoc()) {
                     insertLocationPair(database, "map_gold", mapId,
                             zone.getRelativeLocation(gold.getFirst()), zone.getRelativeLocation(gold.getSecond()));
