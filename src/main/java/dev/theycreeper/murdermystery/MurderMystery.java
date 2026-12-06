@@ -10,9 +10,13 @@ import dev.theycreeper.murdermystery.manager.PartyManager;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.CollisionTask;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
 
 import java.util.Objects;
 
@@ -26,6 +30,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
     private BlockPlaceListener blockPlaceListener;
     private OnPlayerLeaveListener playerLeaveListener;
     private ItemDisplayCollideListener itemDisplayCollideListener;
+    private PlayerJoinListener playerJoinListener;
 
     public static MurderMystery getInstance() {
         return instance;
@@ -61,17 +66,20 @@ public class MurderMystery extends JavaPlugin implements Listener {
         zoneCreationManager = new ZoneCreationManager();
         playerLeaveListener = new OnPlayerLeaveListener();
         itemDisplayCollideListener = new ItemDisplayCollideListener();
+        playerJoinListener = new PlayerJoinListener();
         getServer().getPluginManager().registerEvents(itemUsedListener, this);
         getServer().getPluginManager().registerEvents(blockPlaceListener, this);
         getServer().getPluginManager().registerEvents(partyManager, this);
         getServer().getPluginManager().registerEvents(playerLeaveListener, this);
         getServer().getPluginManager().registerEvents(itemDisplayCollideListener, this);
+        getServer().getPluginManager().registerEvents(playerJoinListener, this);
         CREATOR_KEY = new NamespacedKey(this, "item_display_creator");
         DETECTIVE_BOW_KEY = new NamespacedKey(this, "detective_bow");
         new CollisionTask(this, 1L);
         saveDefaultConfig();
         registerCommands();
         handleConfig();
+        handleNoCollisions();
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("MurderMystery enabled!");
         SQLHandler.getInstance().init();
@@ -104,5 +112,21 @@ public class MurderMystery extends JavaPlugin implements Listener {
         getConfig().options().copyDefaults(true);
         saveConfig();
         ConfigHandler.getInstance().loadConfigValues();
+    }
+
+    public void handleNoCollisions() {
+        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+
+        Team team = scoreboard.getTeam("noCollision");
+
+        if (team == null) {
+            team = scoreboard.registerNewTeam("noCollision");
+        }
+
+        team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            team.addEntry(player.getName());
+        }
     }
 }

@@ -1,7 +1,7 @@
 package dev.theycreeper.murdermystery.model;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.utils.methodHelper;
+import dev.theycreeper.murdermystery.utils.MethodHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -45,7 +45,7 @@ public class CollisionTask extends BukkitRunnable {
                                 .contains(display.getLocation().toVector())) {
                             continue;
                         }
-                        UUID creator = methodHelper.getDisplayCreator(display);
+                        UUID creator = MethodHelper.getDisplayCreator(display);
                         if (player.getUniqueId().equals(creator)) {
                             continue;
                         }

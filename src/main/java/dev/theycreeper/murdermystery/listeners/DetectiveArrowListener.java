@@ -5,7 +5,7 @@ import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.PlayerState;
 import dev.theycreeper.murdermystery.model.PlayerType;
 import dev.theycreeper.murdermystery.utils.RechargeManager;
-import dev.theycreeper.murdermystery.utils.methodHelper;
+import dev.theycreeper.murdermystery.utils.MethodHelper;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.AbstractArrow;
@@ -20,8 +20,8 @@ import java.util.Map;
 
 public class DetectiveArrowListener implements Listener {
     private final MurderMysteryGame game;
-    private final RechargeManager recharges = new RechargeManager(this::isDetective, methodHelper::showCountdown,
-            this::giveArrow, player -> methodHelper.sendActionBar(player, ChatColor.GREEN + "Arrow ready!"));
+    private final RechargeManager recharges = new RechargeManager(this::isDetective, MethodHelper::showCountdown,
+            this::giveArrow, player -> MethodHelper.sendActionBar(player, ChatColor.GREEN + "Arrow ready!"));
 
     public DetectiveArrowListener(MurderMysteryGame game) {
         this.game = game;

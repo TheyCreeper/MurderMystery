@@ -2,6 +2,7 @@
 package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.model.FakePlayer;
+import dev.theycreeper.murdermystery.utils.MethodHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
@@ -43,13 +44,13 @@ public class CorpseManager implements Listener {
             throw e;
         }
         corpses.put(corpse.getUuid(), new ManagedCorpse(corpse, chunk));
-
+        MethodHelper.addEntityToNoCollision(corpse.getEntity());
         // Automatically remove after 60 seconds.
-        Bukkit.getScheduler().runTaskLater(
-                plugin,
-                () -> remove(corpse.getUuid()),
-                20L * 60
-        );
+//        Bukkit.getScheduler().runTaskLater(
+//                plugin,
+//                () -> remove(corpse.getUuid()),
+//                20L * 60
+//        );
 
         return corpse;
     }

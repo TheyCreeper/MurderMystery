@@ -5,7 +5,7 @@ import dev.theycreeper.murdermystery.model.MMPlayer;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.PlayerState;
 import dev.theycreeper.murdermystery.model.PlayerType;
-import dev.theycreeper.murdermystery.utils.methodHelper;
+import dev.theycreeper.murdermystery.utils.MethodHelper;
 import org.bukkit.*;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Player;
@@ -46,7 +46,7 @@ public class PlayerKillListener implements Listener {
         if (!playersInGame(damagerPlayer, hitPlayer) ||
                 !isAlive(damagerPlayer) || !isAlive(hitPlayer) ||
                 !game.isPlayerCanKill(damagerPlayer) ||
-                !methodHelper.isValidWeapon(event)) {
+                !MethodHelper.isValidWeapon(event)) {
             event.setCancelled(true);
             return;
         }

@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.utils;
 import dev.theycreeper.murdermystery.MurderMystery;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Entity;
@@ -14,10 +15,13 @@ import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
 
+import java.util.Objects;
 import java.util.UUID;
 
-public class methodHelper {
+public class MethodHelper {
     public static boolean isValidWeapon(EntityDamageByEntityEvent event) {
         Entity damager = event.getDamager();
         ItemStack weaponUsed = null;
@@ -56,5 +60,25 @@ public class methodHelper {
 
         assert uuidString != null;
         return UUID.fromString(uuidString);
+    }
+
+    public static void addEntityToNoCollision(Entity entity) {
+        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+
+        Team team = scoreboard.getTeam("noCollision");
+
+        if (team != null) {
+            team.addEntities(entity);
+        }
+    }
+
+    public static void addEntityToNoCollision(UUID entity) {
+        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+
+        Team team = scoreboard.getTeam("noCollision");
+
+        if (team != null) {
+            team.addEntity(Objects.requireNonNull(Bukkit.getEntity(entity)));
+        }
     }
 }

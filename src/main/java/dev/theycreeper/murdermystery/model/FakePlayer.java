@@ -44,6 +44,9 @@ public class FakePlayer {
     public int getEntityId() {
         return mannequin.getEntityId();
     }
+    public UUID getEntity() {
+        return mannequin.getUniqueId();
+    }
 
     public UUID getUuid() {
         return mannequin.getUniqueId();

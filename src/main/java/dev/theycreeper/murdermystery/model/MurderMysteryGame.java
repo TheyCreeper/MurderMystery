@@ -7,7 +7,7 @@ import dev.theycreeper.murdermystery.listeners.PlayerKillListener;
 import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.RechargeManager;
-import dev.theycreeper.murdermystery.utils.methodHelper;
+import dev.theycreeper.murdermystery.utils.MethodHelper;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Display;
@@ -55,9 +55,9 @@ public class MurderMysteryGame implements Listener {
     private final DetectiveArrowListener detectiveArrowListener = new DetectiveArrowListener(this);
     private ArrayList<Item> goldItem = new ArrayList<>();
     private final RechargeManager throwRecharge = new RechargeManager(this::isPlayerCanThrow,
-            (player, seconds) -> methodHelper.sendActionBar(player,
+            (player, seconds) -> MethodHelper.sendActionBar(player,
                     ChatColor.GRAY + "Throw recharging: " + ChatColor.YELLOW + seconds + "s"),
-            player -> methodHelper.sendActionBar(player, ChatColor.GREEN + "Throw ready!"), player -> {
+            player -> MethodHelper.sendActionBar(player, ChatColor.GREEN + "Throw ready!"), player -> {
     });
 
     public MurderMysteryGame(MurderMysteryZone zone) {
