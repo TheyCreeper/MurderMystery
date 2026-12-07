@@ -35,7 +35,7 @@ class PlayerSpawnTest {
             f.floor(1, Material.STONE);
             Player first = f.addPlayer();
             Player second = f.addPlayer();
-            f.game.StartGame();
+            f.game.startGame();
 
             ArgumentCaptor<Location> firstSpawn = ArgumentCaptor.forClass(Location.class);
             ArgumentCaptor<Location> secondSpawn = ArgumentCaptor.forClass(Location.class);
@@ -57,7 +57,7 @@ class PlayerSpawnTest {
             f.floor(1, Material.STONE);
             f.blocks.put("1,11,0", f.block(Material.STONE));
             Player player = f.addPlayer();
-            IllegalStateException error = assertThrows(IllegalStateException.class, f.game::StartGame);
+            IllegalStateException error = assertThrows(IllegalStateException.class, f.game::startGame);
             assertTrue(error.getMessage().contains("safe covered spawn"));
             verify(player, never()).teleport(any(Location.class));
             verify(f.pluginManager, never()).registerEvents(any(), any());
@@ -73,7 +73,7 @@ class PlayerSpawnTest {
                     invocation -> ((Location) invocation.getArgument(0)).getBlockX() == 1);
             Player first = f.addPlayer();
             Player second = f.addPlayer();
-            assertThrows(IllegalStateException.class, f.game::StartGame);
+            assertThrows(IllegalStateException.class, f.game::startGame);
             verify(first, never()).teleport(any(Location.class));
             verify(second, never()).teleport(any(Location.class));
         }
@@ -88,7 +88,7 @@ class PlayerSpawnTest {
             Player second = f.addPlayer();
             Location original = first.getLocation();
             when(second.teleport(any(Location.class))).thenReturn(false);
-            assertThrows(IllegalStateException.class, f.game::StartGame);
+            assertThrows(IllegalStateException.class, f.game::startGame);
             verify(first).teleport(original);
             verify(f.pluginManager, never()).registerEvents(any(), any());
         }
@@ -100,7 +100,7 @@ class PlayerSpawnTest {
             f.floor(0, Material.STONE);
             f.zone.setCorner1(new Location(f.world, 1, 16, 0));
             Player player = f.addPlayer();
-            f.game.StartGame();
+            f.game.startGame();
             verify(player).teleport(argThat((Location location) ->
                     location.getBlockX() == 0 && location.getBlockY() == 10));
         }
@@ -112,7 +112,7 @@ class PlayerSpawnTest {
             f.floor(0, Material.STONE);
             f.blocks.remove("0,12,0");
             Player player = f.addPlayer();
-            assertThrows(IllegalStateException.class, f.game::StartGame);
+            assertThrows(IllegalStateException.class, f.game::startGame);
             verify(player, never()).teleport(any(Location.class));
         }
     }
@@ -123,7 +123,7 @@ class PlayerSpawnTest {
             f.floor(0, Material.STONE);
             f.blocks.put("0,12,0", f.block(Material.BARRIER));
             Player player = f.addPlayer();
-            assertThrows(IllegalStateException.class, f.game::StartGame);
+            assertThrows(IllegalStateException.class, f.game::startGame);
             verify(player, never()).teleport(any(Location.class));
         }
     }
@@ -142,7 +142,7 @@ class PlayerSpawnTest {
             Player second = f.addPlayer();
             Player third = f.addPlayer();
 
-            f.game.StartGame();
+            f.game.startGame();
 
             verify(first).teleport(argThat((Location location) -> location.getBlockX() == 0));
             verify(second).teleport(argThat((Location location) -> location.getBlockX() == 10));
@@ -158,7 +158,7 @@ class PlayerSpawnTest {
                     new Location(f.world, 0, 9, 0)));
             Player first = f.addPlayer();
             Player second = f.addPlayer();
-            assertThrows(IllegalStateException.class, f.game::StartGame);
+            assertThrows(IllegalStateException.class, f.game::startGame);
             verify(first, never()).teleport(any(Location.class));
             verify(second, never()).teleport(any(Location.class));
         }
@@ -169,12 +169,12 @@ class PlayerSpawnTest {
         try (Fixture f = new Fixture()) {
             Player player = f.addPlayer();
             f.zone.getAllGoldLoc().clear();
-            assertTrue(assertThrows(IllegalStateException.class, f.game::StartGame)
+            assertTrue(assertThrows(IllegalStateException.class, f.game::startGame)
                     .getMessage().contains("no gold areas"));
             f.zone.setCorner1(new Location(f.world, 100_000, 16, 0));
             f.zone.addGoldLocation(new Pair<>(new Location(f.world, 0, 9, 0),
                     new Location(f.world, 100_000, 9, 0)));
-            assertTrue(assertThrows(IllegalStateException.class, f.game::StartGame)
+            assertTrue(assertThrows(IllegalStateException.class, f.game::startGame)
                     .getMessage().contains("search limit"));
             verify(player, never()).teleport(any(Location.class));
         }
@@ -190,7 +190,7 @@ class PlayerSpawnTest {
         final Map<String, Block> blocks = new HashMap<>();
         final Block air = block(Material.AIR);
         final MurderMysteryZone zone = new MurderMysteryZone();
-        final MurderMysteryGame game = new MurderMysteryGame(zone);
+        final MurderMysteryGame game = spy(new MurderMysteryGame(zone));
         final MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
         final MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
 
@@ -217,8 +217,12 @@ class PlayerSpawnTest {
                 }
                 return -64;
             });
+            doNothing().when(game).setMurderer(any(Player.class));
+            doNothing().when(game).setDetective(any(Player.class));
+            doNothing().when(game).setInnocents(anyList());
             zone.setCorner1(new Location(world, 1, 16, 0));
             zone.setCorner2(new Location(world, 0, 9, 0));
+            zone.setLobbySpawnPoint(new Location(world, 0, 10, 0));
             zone.addGoldLocation(new Pair<>(new Location(world, 1, 9, 0), new Location(world, 0, 9, 0)));
         }
 
@@ -240,6 +244,7 @@ class PlayerSpawnTest {
             when(player.getLocation()).thenReturn(new Location(world, -20, 10, -20, 90, 0));
             when(player.teleport(any(Location.class))).thenReturn(true);
             game.addPlayer(player);
+            clearInvocations(player);
             return player;
         }
 

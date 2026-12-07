@@ -120,6 +120,82 @@ class ZoneEditTest {
     }
 
     @Test
+    void showsAndCleansUpSavedSpawnHighlight() {
+        try (Fixture f = new Fixture()) {
+            Location spawn = new Location(f.world, 4.5, 65, 6.5);
+            BlockDisplay spawnDisplay = mock(BlockDisplay.class);
+            f.map.setLobbySpawnPoint(spawn);
+            f.displays.when(() -> BlockDisplayHelper.createDisplayHighlight(
+                    spawn, spawn, Color.LIME, "spawnpoint", false)).thenReturn(List.of(spawnDisplay));
+
+            f.manager.setZoneEditMode(f.player, f.map);
+            f.displays.verify(() -> BlockDisplayHelper.createDisplayHighlight(
+                    spawn, spawn, Color.LIME, "spawnpoint", false));
+            f.manager.showZoneDisplays();
+            verify(spawnDisplay).remove();
+            f.manager.cancelZoneEditing(f.player);
+            verify(spawnDisplay, times(2)).remove();
+            assertEquals(spawn, f.map.getLobbySpawnPoint());
+        }
+    }
+
+    @Test
+    void showsRelativeSpawnAtItsWorldLocation() {
+        try (Fixture f = new Fixture()) {
+            Location relative = new Location(null, 4.5, 5, 6.5, 30, 10);
+            Location absolute = new Location(f.world, 4.5, 65, 6.5, 30, 10);
+            f.map.setLobbySpawnPoint(relative);
+
+            f.manager.setZoneEditMode(f.player, f.map);
+            f.displays.verify(() -> BlockDisplayHelper.createDisplayHighlight(
+                    absolute, absolute, Color.LIME, "spawnpoint", false));
+            assertSame(relative, f.map.getLobbySpawnPoint());
+            f.manager.cancelZoneEditing(f.player);
+        }
+    }
+
+    @Test
+    void selectedSpawnKeepsItsWorldWhenSaving() {
+        try (Fixture f = new Fixture()) {
+            f.manager.setZoneEditMode(f.player, f.map);
+            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
+            ItemStack item = mock(ItemStack.class);
+            Location spawn = new Location(f.world, 4.5, 65, 6.5, 30, 10);
+            when(event.getPlayer()).thenReturn(f.player);
+            when(event.getItem()).thenReturn(item);
+            when(item.getType()).thenReturn(Material.BLAZE_ROD);
+            when(event.getInteractionPoint()).thenReturn(spawn);
+
+            f.manager.handleClickEvent(event);
+            assertEquals(spawn, f.map.getLobbySpawnPoint());
+            f.displays.verify(() -> BlockDisplayHelper.createDisplayHighlight(
+                    spawn, spawn, Color.LIME, "spawnpoint", false));
+            f.manager.saveZone(f.player);
+            verify(f.database).storeOrUpdateMapScheme(f.map);
+            assertEquals(spawn, f.map.getLobbySpawnPoint());
+        }
+    }
+
+    @Test
+    void missingInteractionPointLeavesSpawnUnchanged() {
+        try (Fixture f = new Fixture()) {
+            Location spawn = new Location(f.world, 4, 65, 6);
+            f.map.setLobbySpawnPoint(spawn);
+            f.manager.setZoneEditMode(f.player, f.map);
+            PlayerInteractEvent event = mock(PlayerInteractEvent.class);
+            ItemStack item = mock(ItemStack.class);
+            when(event.getPlayer()).thenReturn(f.player);
+            when(event.getItem()).thenReturn(item);
+            when(item.getType()).thenReturn(Material.BLAZE_ROD);
+
+            f.manager.handleClickEvent(event);
+            assertEquals(spawn, f.map.getLobbySpawnPoint());
+            verify(f.player).sendMessage("Select a block to set the lobby spawn.");
+            f.manager.cancelZoneEditing(f.player);
+        }
+    }
+
+    @Test
     void cancellingDiscardsChangesAndCleansUpDisplaysAndBarriers() {
         try (Fixture f = new Fixture()) {
             f.manager.setZoneEditMode(f.player, f.map);

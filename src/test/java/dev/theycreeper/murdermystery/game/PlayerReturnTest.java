@@ -21,7 +21,6 @@ import org.bukkit.scoreboard.ScoreboardManager;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,8 +32,8 @@ class PlayerReturnTest {
     @Test
     void gameEndRestoresInventoryAndLocationDespiteMapBoundaryListener() {
         try (Fixture f = new Fixture()) {
-            f.game.setInnocents(new ArrayList<>(List.of(f.player)));
-            f.game.EndGame();
+            f.game.setInnocents(f.game.getPlayerList());
+            f.game.endGame();
             f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE));
             verify(f.player).teleport(f.savedLocation);
             verify(f.move, never()).setCancelled(true);
@@ -55,7 +54,7 @@ class PlayerReturnTest {
             verify(f.player).teleport(f.savedLocation);
             verify(f.game).createDetectiveBow(f.gameLocation, f.player.getUniqueId());
             assertNull(f.game.getMmPlayer(f.player));
-            f.game.EndGame();
+            f.game.endGame();
             f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE), times(1));
             verify(f.player, times(1)).teleport(f.savedLocation);
         }
@@ -78,12 +77,12 @@ class PlayerReturnTest {
     @Test
     void rejectedReturnIsReportedWithoutRestoringInventoryTwice() {
         try (Fixture f = new Fixture()) {
-            f.game.setInnocents(new ArrayList<>(List.of(f.player)));
+            f.game.setInnocents(f.game.getPlayerList());
             doReturn(false).when(f.player).teleport(f.savedLocation);
             assertThrows(IllegalStateException.class, () -> f.game.removePlayer(f.player));
             assertNull(f.game.getMmPlayer(f.player));
             assertFalse(f.game.isReturningPlayer(f.player));
-            f.game.EndGame();
+            f.game.endGame();
             f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE), times(1));
         }
     }

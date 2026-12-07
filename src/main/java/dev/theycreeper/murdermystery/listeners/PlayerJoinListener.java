@@ -1,5 +1,6 @@
 package dev.theycreeper.murdermystery.listeners;
 
+import dev.theycreeper.murdermystery.MurderMystery;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -17,5 +18,7 @@ public class PlayerJoinListener implements Listener {
         if (team != null) {
             team.addEntry(event.getPlayer().getName());
         }
+
+        MurderMystery.getInstance().getTransferManager().handleJoin(event.getPlayer());
     }
 }

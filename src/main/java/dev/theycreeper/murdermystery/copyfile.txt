@@ -1,0 +1,2 @@
+scp -i ~/.ssh/murdermystery_deploy /home/creeper/Documents/dev/Java/Plugins/MurderMystery/build/libs/MurderMystery-1.0-SNAPSHOT.jar theycreeper@192.168.2.22:/DATA/AppData/crafty/servers/ee7c60e9-2d3a-4608-83a8-9a2b5ac6742c/plugins/ &&
+scp -i ~/.ssh/murdermystery_deploy /home/creeper/Documents/dev/Java/Plugins/MurderMystery/build/libs/MurderMystery-1.0-SNAPSHOT.jar theycreeper@192.168.2.22:/DATA/AppData/crafty/servers/b93db2a4-a05d-473b-9bd1-5fd437e8d0a3/plugins/

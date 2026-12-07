@@ -67,7 +67,7 @@ class MMGameManagerTest {
             assertTrue(manager.hasActiveGame());
             manager.innocentsWin(game);
             verify(game).innocentsWin();
-            verify(game).EndGame();
+            verify(game).endGame();
             verify(zones).unloadMap(map);
             assertFalse(manager.hasActiveGame());
         }
@@ -109,13 +109,11 @@ class MMGameManagerTest {
             MurderMysteryGame game = games.constructed().getFirst();
             verify(game).addPlayer(player);
             verify(game).addPlayer(member);
-            verify(game).setMurderer(any());
-            verify(game).setDetective(any());
-            verify(game).StartGame();
+            verify(game).startQueue();
             assertThrows(IllegalStateException.class, () -> manager.StartGame(players, map));
             manager.StopGame();
             assertFalse(manager.hasActiveGame());
-            verify(game).EndGame();
+            verify(game).endGame();
             verify(zones).unloadMap(map);
         }
     }
@@ -156,7 +154,7 @@ class MMGameManagerTest {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
             MMGameManager manager = new MMGameManager();
             manager.StartGame(new ArrayList<>(List.of(player, member)), map);
-            doThrow(new IllegalStateException("cleanup failed")).when(games.constructed().getFirst()).EndGame();
+            doThrow(new IllegalStateException("cleanup failed")).when(games.constructed().getFirst()).endGame();
             assertThrows(IllegalStateException.class, manager::StopGame);
             verify(zones).unloadMap(map);
             assertFalse(manager.hasActiveGame());

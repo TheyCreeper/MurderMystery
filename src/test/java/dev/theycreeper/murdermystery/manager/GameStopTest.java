@@ -51,6 +51,7 @@ class GameStopTest {
         Location secondLocation = new Location(world, -21, 70, -20);
         map.setCorner1(new Location(world, 0, 9, 0));
         map.setCorner2(new Location(world, 1, 12, 0));
+        map.setLobbySpawnPoint(new Location(world, 0, 10, 0));
         map.addGoldLocation(new Pair<>(new Location(world, 0, 9, 0), new Location(world, 1, 9, 0)));
         MMGameManager manager = new MMGameManager();
         when(world.getMinHeight()).thenReturn(-64);
@@ -93,6 +94,9 @@ class GameStopTest {
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
             stubScoreboards(bukkit);
             manager.StartGame(new ArrayList<>(List.of(first, second)), map);
+            MurderMysteryGame game = manager.getPlayerGame(first);
+            game.setMurderer(first);
+            game.setDetective(second);
             assertTrue(new StopMurderMystery().onCommand(first, mock(Command.class), "mmstop", new String[0]));
             states.verify(() -> PlayerStateChanger.normalMode(first, GameMode.CREATIVE));
             states.verify(() -> PlayerStateChanger.normalMode(second, GameMode.SURVIVAL));
@@ -134,7 +138,7 @@ class GameStopTest {
             game.setDetective(second);
             states.when(() -> PlayerStateChanger.normalMode(first, GameMode.CREATIVE))
                     .thenThrow(new IllegalStateException("restore failed"));
-            IllegalStateException failure = assertThrows(IllegalStateException.class, game::EndGame);
+            IllegalStateException failure = assertThrows(IllegalStateException.class, game::endGame);
             assertEquals("restore failed", failure.getMessage());
             states.verify(() -> PlayerStateChanger.normalMode(second, GameMode.SURVIVAL));
             verify(second).teleport(secondLocation);

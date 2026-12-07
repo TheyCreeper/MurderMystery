@@ -22,6 +22,10 @@ commands:
     permission: murdermystery.commands.mmupdatemaps
     description: Update a map schematic
     usage: /mmupdatemaps <map>
+  mmverifymaps:
+    permission: murdermystery.commands.mmverifymaps
+    description: Check that destination worlds match the schematics in the database
+    usage: /mmverifymaps [map]
   party:
     description: Manage your party
     aliases: [p]

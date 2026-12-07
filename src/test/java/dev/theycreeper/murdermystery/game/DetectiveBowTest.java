@@ -5,6 +5,7 @@ import dev.theycreeper.murdermystery.model.FakePlayer;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.PlayerState;
 import dev.theycreeper.murdermystery.model.PlayerType;
 import org.bukkit.Bukkit;
@@ -45,7 +46,9 @@ class DetectiveBowTest {
             Player murderer = player(world, location);
             Player deadInnocent = player(world, location);
             Player innocent = player(world, location);
-            MurderMysteryGame game = spy(new MurderMysteryGame(null));
+            MurderMysteryZone zone = new MurderMysteryZone();
+            zone.setLobbySpawnPoint(location);
+            MurderMysteryGame game = spy(new MurderMysteryGame(zone));
             for (Player player : List.of(detective, murderer, deadInnocent, innocent)) game.addPlayer(player);
             game.getMmPlayer(detective).setPlayerType(PlayerType.detective);
             game.getMmPlayer(murderer).setPlayerType(PlayerType.murderer);

@@ -1,12 +1,14 @@
 package dev.theycreeper.murdermystery;
 
 import dev.theycreeper.murdermystery.commands.*;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
 import dev.theycreeper.murdermystery.manager.PartyManager;
+import dev.theycreeper.murdermystery.manager.ServerTransferManager;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.CollisionTask;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
@@ -25,12 +27,14 @@ public class MurderMystery extends JavaPlugin implements Listener {
     private MMGameManager gameManager;
     private PartyManager partyManager;
     private CorpseManager corpseManager;
+    private ServerTransferManager transferManager;
     private ZoneCreationManager zoneCreationManager;
     private ItemUsedListener itemUsedListener;
     private BlockPlaceListener blockPlaceListener;
     private OnPlayerLeaveListener playerLeaveListener;
     private ItemDisplayCollideListener itemDisplayCollideListener;
     private PlayerJoinListener playerJoinListener;
+    private MurderMysteryGame murderMysteryGame;
 
     public static MurderMystery getInstance() {
         return instance;
@@ -45,6 +49,10 @@ public class MurderMystery extends JavaPlugin implements Listener {
 
     public PartyManager getPartyManager() {
         return partyManager;
+    }
+
+    public ServerTransferManager getTransferManager() {
+        return transferManager;
     }
 
     public CorpseManager getCorpseManager() {
@@ -63,6 +71,8 @@ public class MurderMystery extends JavaPlugin implements Listener {
         gameManager = new MMGameManager();
         partyManager = new PartyManager();
         corpseManager = new CorpseManager(this);
+        transferManager = new ServerTransferManager(this);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, ServerTransferManager.CHANNEL);
         zoneCreationManager = new ZoneCreationManager();
         playerLeaveListener = new OnPlayerLeaveListener();
         itemDisplayCollideListener = new ItemDisplayCollideListener();
@@ -103,6 +113,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
         Objects.requireNonNull(this.getCommand("mmnew")).setExecutor(new CreateNewMMZone());
         Objects.requireNonNull(this.getCommand("mmedit")).setExecutor(new MMZoneEditCommand());
         Objects.requireNonNull(this.getCommand("mmupdatemaps")).setExecutor(new UpdateMapsCommand());
+        Objects.requireNonNull(this.getCommand("mmverifymaps")).setExecutor(new VerifyMapsCommand());
         Objects.requireNonNull(this.getCommand("party")).setExecutor(new PartyCommand(partyManager));
         Objects.requireNonNull(this.getCommand("testparty")).setExecutor(new MakePartyCommand());
     }

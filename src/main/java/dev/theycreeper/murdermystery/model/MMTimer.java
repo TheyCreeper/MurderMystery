@@ -22,8 +22,19 @@ public class MMTimer {
         }
     }
 
+    public void setMinutes(int minutes) {
+        this.minutes = minutes;
+    }
+    public void setSeconds(int seconds) {
+        this.seconds = seconds;
+    }
+    public void setTime(int minutes, int seconds) {
+        setMinutes(minutes);
+        setSeconds(seconds);
+    }
+
     @Override
     public String toString() {
-        return minutes + ":" + seconds;
+        return String.format("%02d:%02d", minutes, seconds);
     }
 }

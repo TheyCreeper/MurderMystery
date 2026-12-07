@@ -4,6 +4,7 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
 import dev.theycreeper.murdermystery.manager.PartyManager;
+import dev.theycreeper.murdermystery.manager.ServerTransferManager;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.command.Command;
 import org.bukkit.entity.Player;
@@ -29,6 +30,7 @@ class StartMurderMysteryTest {
         MurderMysteryZone map = new MurderMysteryZone();
         when(plugin.getGameManager()).thenReturn(games);
         when(plugin.getPartyManager()).thenReturn(parties);
+        when(plugin.getTransferManager()).thenReturn(mock(ServerTransferManager.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(database.getZone("house")).thenReturn(map);
         when(games.StartGame(any(), eq(map))).thenReturn(true);
@@ -41,6 +43,32 @@ class StartMurderMysteryTest {
             verifyNoInteractions(database);
             assertTrue(executor.onCommand(player, command, "mmstart", new String[]{"house"}));
             verify(games).StartGame(new ArrayList<>(List.of(player)), map);
+        }
+    }
+
+    @Test
+    void sendsThePartyToTheDestinationInsteadOfStartingLocally() {
+        Player leader = player("leader");
+        Player member = player("member");
+        PartyManager parties = new PartyManager();
+        parties.invite(leader, member);
+        parties.accept(member, leader);
+        MurderMystery plugin = mock(MurderMystery.class);
+        MMGameManager games = mock(MMGameManager.class);
+        ServerTransferManager transfer = mock(ServerTransferManager.class);
+        SQLHandler database = mock(SQLHandler.class);
+        when(plugin.getGameManager()).thenReturn(games);
+        when(plugin.getPartyManager()).thenReturn(parties);
+        when(plugin.getTransferManager()).thenReturn(transfer);
+        when(transfer.shouldTransfer()).thenReturn(true);
+        when(database.getZone("house")).thenReturn(new MurderMysteryZone());
+        try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
+             MockedStatic<SQLHandler> sql = mockStatic(SQLHandler.class)) {
+            instance.when(MurderMystery::getInstance).thenReturn(plugin);
+            sql.when(SQLHandler::getInstance).thenReturn(database);
+            new StartMurderMystery().onCommand(leader, mock(Command.class), "mmstart", new String[]{"house"});
+            verify(transfer).sendParty(new ArrayList<>(List.of(leader, member)), "house");
+            verify(games, never()).StartGame(any(), any());
         }
     }
 
@@ -58,6 +86,7 @@ class StartMurderMysteryTest {
         MurderMysteryZone map = new MurderMysteryZone();
         when(plugin.getGameManager()).thenReturn(games);
         when(plugin.getPartyManager()).thenReturn(parties);
+        when(plugin.getTransferManager()).thenReturn(mock(ServerTransferManager.class));
         when(database.getZone("house")).thenReturn(map);
         when(games.StartGame(any(), eq(map))).thenReturn(true);
         try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);

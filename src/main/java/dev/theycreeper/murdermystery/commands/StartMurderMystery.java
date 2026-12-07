@@ -1,6 +1,7 @@
 package dev.theycreeper.murdermystery.commands;
 
 import dev.theycreeper.murdermystery.manager.MMGameManager;
+import dev.theycreeper.murdermystery.manager.ServerTransferManager;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
@@ -12,6 +13,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class StartMurderMystery implements TabExecutor {
@@ -27,6 +29,13 @@ public class StartMurderMystery implements TabExecutor {
             MurderMysteryZone map = SQLHandler.getInstance().getZone(strings[0]);
             if (map == null) {
                 commandSender.sendMessage("Map not found: " + strings[0]);
+                return true;
+            }
+            ServerTransferManager transfer = MurderMystery.getInstance().getTransferManager();
+            if (transfer.shouldTransfer()) {
+                ArrayList<Player> party = MurderMystery.getInstance().getPartyManager().playersForGame(p);
+                transfer.sendParty(party, strings[0]);
+                commandSender.sendMessage("Sending your party to the game server...");
                 return true;
             }
             if (!gameManager.StartGame(MurderMystery.getInstance().getPartyManager().playersForGame(p), map)) {

@@ -23,6 +23,7 @@ public class ZoneCreationManager {
     private Location tempGoldCorner1, tempGoldCorner2;
     private final Map<String, List<BlockDisplay>> obstructedDisplays = new HashMap<>();
 
+    /// Event handlers
     public void handleClickEvent(PlayerInteractEvent e) {
         if (e.getItem() == null) return;
         if (e.getItem().getType() == Material.BLAZE_ROD) {
@@ -38,9 +39,14 @@ public class ZoneCreationManager {
     }
 
     private void handleSetSpawnLoc(PlayerInteractEvent e) {
-        zone.setLobbySpawnPoint(e.getInteractionPoint());
+        Location spawn = e.getInteractionPoint();
+        if (spawn == null) {
+            e.getPlayer().sendMessage("Select a block to set the lobby spawn.");
+            return;
+        }
+        zone.setLobbySpawnPoint(spawn);
         removeDisplays("spawnpoint");
-        addHighlight(e.getInteractionPoint(), e.getInteractionPoint(), Color.LIME, "spawnpoint", false);
+        addHighlight(spawn, spawn, Color.LIME, "spawnpoint", false);
     }
 
     public void handleMainMenuClick(PlayerInteractEvent e) {
@@ -110,6 +116,7 @@ public class ZoneCreationManager {
         }
     }
 
+    ///  Change, add and remove zones/corner
     private void changeCornerZone(Location location, Action action) {
         if (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK) {
             zone.setCorner1(location);
@@ -163,6 +170,17 @@ public class ZoneCreationManager {
         }
     }
 
+    public void addOffLimitBlock(Location loc) {
+        if (!zone.containsLocation(loc))
+            throw new IllegalArgumentException("Off-limits blocks must be inside the map zone");
+        zone.addOffLimits(loc);
+    }
+
+    public void remOffLimitBlock(Location loc) {
+        zone.remOffLimits(loc);
+    }
+
+    /// Display zones
     private void displayGoldZone() {
         removeDisplays("goldZone");
         removeDisplays("goldZoneTemp");
@@ -175,6 +193,16 @@ public class ZoneCreationManager {
         removeDisplays("zone");
         addHighlight(zone.getCorner1(), zone.getCorner2(), Color.AQUA, "zone", false);
         displayGoldZone();
+        removeDisplays("spawnpoint");
+        Location spawn = zone.getLobbySpawnPoint();
+        if (spawn != null) {
+            if (spawn.getWorld() == null && zone.getCorner1() != null) {
+                Location corner = zone.getCorner1();
+                spawn = new Location(corner.getWorld(), corner.x() + spawn.x(), corner.y() + spawn.y(),
+                        corner.z() + spawn.z(), spawn.getYaw(), spawn.getPitch());
+            }
+            addHighlight(spawn, spawn, Color.LIME, "spawnpoint", false);
+        }
     }
 
     private void addHighlight(Location first, Location second, Color color, String name, boolean corners) {
@@ -194,15 +222,69 @@ public class ZoneCreationManager {
         if (displays != null) displays.forEach(Entity::remove);
     }
 
-    public void addOffLimitBlock(Location loc) {
-        if (!zone.containsLocation(loc)) throw new IllegalArgumentException("Off-limits blocks must be inside the map zone");
-        zone.addOffLimits(loc);
+    public boolean loadMap(MurderMysteryZone map) {
+        clearObstructionHighlights(map.getMapName());
+        List<Location> obstructions = new ArrayList<>();
+        for (Location location : map.getOffLimits()) {
+            Block block = location.getBlock();
+            if (!block.isEmpty() && block.getType() != Material.BARRIER) {
+                obstructions.add(location);
+            }
+        }
+        if (!obstructions.isEmpty()) {
+            List<BlockDisplay> displays = new ArrayList<>();
+            obstructedDisplays.put(map.getMapName(), displays);
+            for (Location location : obstructions) {
+                displays.addAll(BlockDisplayHelper.createDisplayHighlight(
+                        location, location, Color.RED, "mapObstruction", false));
+            }
+            return false;
+        }
+        List<Block> placed = new ArrayList<>();
+        try {
+            for (Location location : map.getOffLimits()) {
+                Block block = location.getBlock();
+                if (block.isEmpty()) {
+                    block.setType(Material.BARRIER, false);
+                    placed.add(block);
+                }
+            }
+        } catch (RuntimeException e) {
+            for (Block block : placed) {
+                try {
+                    if (block.getType() == Material.BARRIER) block.setType(Material.AIR, false);
+                } catch (RuntimeException cleanupError) {
+                    e.addSuppressed(cleanupError);
+                }
+            }
+            throw e;
+        }
+        return true;
     }
 
-    public void remOffLimitBlock(Location loc) {
-        zone.remOffLimits(loc);
+    public void unloadMap(MurderMysteryZone map) {
+        clearObstructionHighlights(map.getMapName());
+        for (Location location : map.getOffLimits()) {
+            Block block = location.getBlock();
+            if (block.getType() == Material.BARRIER) block.setType(Material.AIR, false);
+        }
     }
 
+    public void clearObstructionHighlights() {
+        obstructedDisplays.values().forEach(displays -> displays.forEach(Entity::remove));
+        obstructedDisplays.clear();
+    }
+
+    private void clearObstructionHighlights(String mapName) {
+        List<BlockDisplay> displays = obstructedDisplays.remove(mapName);
+        if (displays != null) displays.forEach(Entity::remove);
+    }
+
+    public MurderMysteryZone getZone() {
+        return zone;
+    }
+
+    /// Set player mode
     public void setZoneCreationMode(Player player, String mapName) {
         requireOriginServer();
         if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
@@ -224,6 +306,24 @@ public class ZoneCreationManager {
             throw new IllegalStateException("Barrier locations are obstructed and highlighted in red");
         }
         beginEditing(player, map);
+    }
+
+    private void setPlayerMenu(Player p, CurrentPlayerMenu newMode) {
+        switch (newMode) {
+            case CurrentPlayerMenu.mainMenu -> {
+                PlayerStateChanger.PushMainMenu(p);
+            }
+            case CurrentPlayerMenu.goldZoneEdit -> {
+                PlayerStateChanger.PushGoldAreaMenu(p);
+            }
+            case CurrentPlayerMenu.offLimitZoneEdit -> {
+                PlayerStateChanger.PushLimitMaker(p);
+            }
+            case CurrentPlayerMenu.zoneEdit -> {
+                PlayerStateChanger.PushSelectionMenu(p);
+            }
+        }
+        playerMode.put(p.getUniqueId(), newMode);
     }
 
     private void beginEditing(Player player, MurderMysteryZone map) {
@@ -299,25 +399,6 @@ public class ZoneCreationManager {
         tempGoldCorner2 = null;
     }
 
-    // Sets the player mode in the map & sets the correct menu inventory
-    private void setPlayerMenu(Player p, CurrentPlayerMenu newMode) {
-        switch (newMode) {
-            case CurrentPlayerMenu.mainMenu -> {
-                PlayerStateChanger.PushMainMenu(p);
-            }
-            case CurrentPlayerMenu.goldZoneEdit -> {
-                PlayerStateChanger.PushGoldAreaMenu(p);
-            }
-            case CurrentPlayerMenu.offLimitZoneEdit -> {
-                PlayerStateChanger.PushLimitMaker(p);
-            }
-            case CurrentPlayerMenu.zoneEdit -> {
-                PlayerStateChanger.PushSelectionMenu(p);
-            }
-        }
-        playerMode.put(p.getUniqueId(), newMode);
-    }
-
     public CurrentPlayerMenu getPlayerState(UUID uuid) {
         return playerMode.get(uuid);
     }
@@ -328,68 +409,6 @@ public class ZoneCreationManager {
 
     public boolean hasEditors() {
         return !edittingPlayers.isEmpty();
-    }
-
-    public boolean loadMap(MurderMysteryZone map) {
-        clearObstructionHighlights(map.getMapName());
-        List<Location> obstructions = new ArrayList<>();
-        for (Location location : map.getOffLimits()) {
-            Block block = location.getBlock();
-            if (!block.isEmpty() && block.getType() != Material.BARRIER) {
-                obstructions.add(location);
-            }
-        }
-        if (!obstructions.isEmpty()) {
-            List<BlockDisplay> displays = new ArrayList<>();
-            obstructedDisplays.put(map.getMapName(), displays);
-            for (Location location : obstructions) {
-                displays.addAll(BlockDisplayHelper.createDisplayHighlight(
-                        location, location, Color.RED, "mapObstruction", false));
-            }
-            return false;
-        }
-        List<Block> placed = new ArrayList<>();
-        try {
-            for (Location location : map.getOffLimits()) {
-                Block block = location.getBlock();
-                if (block.isEmpty()) {
-                    block.setType(Material.BARRIER, false);
-                    placed.add(block);
-                }
-            }
-        } catch (RuntimeException e) {
-            for (Block block : placed) {
-                try {
-                    if (block.getType() == Material.BARRIER) block.setType(Material.AIR, false);
-                } catch (RuntimeException cleanupError) {
-                    e.addSuppressed(cleanupError);
-                }
-            }
-            throw e;
-        }
-        return true;
-    }
-
-    public void unloadMap(MurderMysteryZone map) {
-        clearObstructionHighlights(map.getMapName());
-        for (Location location : map.getOffLimits()) {
-            Block block = location.getBlock();
-            if (block.getType() == Material.BARRIER) block.setType(Material.AIR, false);
-        }
-    }
-
-    public void clearObstructionHighlights() {
-        obstructedDisplays.values().forEach(displays -> displays.forEach(Entity::remove));
-        obstructedDisplays.clear();
-    }
-
-    private void clearObstructionHighlights(String mapName) {
-        List<BlockDisplay> displays = obstructedDisplays.remove(mapName);
-        if (displays != null) displays.forEach(Entity::remove);
-    }
-
-    public MurderMysteryZone getZone() {
-        return zone;
     }
 
     private void restorePlayer(Player player) {

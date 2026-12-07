@@ -1,10 +1,31 @@
+# Minimum amount of gold a player needs to get a bow
 min-gold-for-bow: 10
-allowed-materials:
+
+# Queue settings
+min-player: 12 # minimum amount of playes for a game to start
+queue-time: 15 # Time for a game to start once the min player count is reached (in seconds)
+
+# You can put any type of item you want in here, and they'll act as sword in game
+sword-types:
   - stone_sword
+  - diamond_axe
+  - diamond_pickaxe
+  - shears
+
+# Database. With a proxy it is essential that you use MySQL, shared by the origin and destination servers.
 mysql:
   enabled: false
   ip: "localhost:3306"
   name: homes
   username: username1
   password: badpassword!
+
+# Set to "origin" on the server holding the map base models and "destination" on the server where players play.
 server-type: origin
+
+# Velocity/BungeeCord support. When enabled on the origin server, /mmstart sends the whole party to the
+# destination server, which starts the game once everyone has arrived.
+proxy:
+  enabled: false
+  destination-server: minigame # server name in the proxy config
+  transfer-timeout: 15 # seconds the destination waits for the party before starting with whoever arrived

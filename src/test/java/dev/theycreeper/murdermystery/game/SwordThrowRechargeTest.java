@@ -3,6 +3,7 @@ package dev.theycreeper.murdermystery.game;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.PlayerState;
 import dev.theycreeper.murdermystery.model.PlayerType;
 import net.md_5.bungee.api.ChatMessageType;
@@ -101,7 +102,7 @@ class SwordThrowRechargeTest {
     void gameEndCancelsPendingThrowRecharge() {
         try (Fixture f = new Fixture()) {
             f.game.handleSwordThrow(f.event);
-            f.game.EndGame();
+            f.game.endGame();
             verify(f.tasks.getFirst()).cancel();
         }
     }
@@ -109,8 +110,9 @@ class SwordThrowRechargeTest {
     private static class Fixture implements AutoCloseable {
         final MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
         final MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
-        final MurderMysteryGame game = new MurderMysteryGame(null);
         final World world = mock(World.class);
+        final MurderMysteryZone zone = new MurderMysteryZone();
+        final MurderMysteryGame game = new MurderMysteryGame(zone);
         final Player.Spigot spigot = mock(Player.Spigot.class);
         final ItemStack item = mock(ItemStack.class);
         final List<Runnable> timers = new ArrayList<>();
@@ -141,6 +143,7 @@ class SwordThrowRechargeTest {
             when(world.spawn(any(Location.class), eq(ItemDisplay.class))).thenReturn(display);
             when(item.getType()).thenReturn(Material.STONE_SWORD);
             when(item.clone()).thenReturn(mock(ItemStack.class));
+            zone.setLobbySpawnPoint(new Location(world, 0, 0, 0));
             player = player();
             when(event.getPlayer()).thenReturn(player);
             when(event.getItem()).thenReturn(item);

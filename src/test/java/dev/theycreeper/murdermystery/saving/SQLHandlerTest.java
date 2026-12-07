@@ -24,6 +24,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -500,15 +501,139 @@ class SQLHandlerTest {
     }
 
     @Test
+    void updatesExistingCoordinateRowsAndReconcilesAddedAndRemovedAreas() throws Exception {
+        try (Statement statement = database.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+        }
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("update");
+        zone.setCorner1(new Location(world, 0, 60, 0));
+        zone.setCorner2(new Location(world, 20, 80, 20));
+        zone.setLobbySpawnPoint(new Location(world, 2, 65, 2));
+        zone.addGoldLocation(new Pair<>(new Location(world, 3, 65, 3), new Location(world, 5, 65, 5)));
+        zone.addOffLimits(new Location(world, 6, 65, 6));
+        handler.storeZone(zone);
+        List<Long> ids = mapCoordinateIds("update");
+
+        zone.setCorner1(new Location(world, 1, 60, 1));
+        zone.setLobbySpawnPoint(new Location(world, 4, 65, 4));
+        zone.getAllGoldLoc().set(0, new Pair<>(new Location(world, 7, 65, 7), new Location(world, 9, 65, 9)));
+        zone.getOffLimits().set(0, new Location(world, 8, 65, 8));
+        handler.storeZone(zone);
+        assertEquals(ids, mapCoordinateIds("update"));
+        MurderMysteryZone loaded = handler.getZone("update");
+        assertEquals(zone.getCorner1(), loaded.getCorner1());
+        assertEquals(zone.getLobbySpawnPoint(), loaded.getLobbySpawnPoint());
+        assertEquals(zone.getAllGoldLoc().getFirst().getFirst(), loaded.getAllGoldLoc().getFirst().getFirst());
+        assertEquals(zone.getOffLimits(), loaded.getOffLimits());
+
+        zone.getAllGoldLoc().clear();
+        zone.addOffLimits(new Location(world, 10, 65, 10));
+        handler.storeZone(zone);
+        List<Long> updated = mapCoordinateIds("update");
+        assertEquals(ids.subList(0, 3), updated.subList(0, 3));
+        assertEquals(ids.getLast(), updated.get(3));
+        assertEquals(5, updated.size());
+        try (Statement statement = database.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM location")) {
+            assertTrue(rows.next());
+            assertEquals(5, rows.getInt(1));
+        }
+        loaded = handler.getZone("update");
+        assertTrue(loaded.getAllGoldLoc().isEmpty());
+        assertEquals(zone.getOffLimits(), loaded.getOffLimits());
+    }
+
+    @Test
+    void preservesSharedCoordinatesAndSeparatesDefaultSpawnWhenChanged() throws Exception {
+        try (Statement statement = database.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+        }
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("shared");
+        zone.setCorner1(new Location(world, 1, 60, 1));
+        zone.setCorner2(new Location(world, 10, 70, 10));
+        handler.storeZone(zone);
+        List<Long> original = mapCoordinateIds("shared");
+        assertEquals(original.get(0), original.get(2));
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO mm_map (id, name) VALUES (100, 'other')");
+            statement.execute("INSERT INTO map_zone (map_id, corner1, corner2, spawn_point_id) "
+                    + "VALUES (100, " + original.get(0) + ", " + original.get(1) + ", " + original.get(0) + ")");
+        }
+        zone.setCorner1(new Location(world, 2, 60, 2));
+        zone.setLobbySpawnPoint(new Location(world, 3, 65, 3));
+        handler.storeZone(zone);
+        MurderMysteryZone other = handler.getZone("other");
+        assertEquals(new Location(world, 1, 60, 1), other.getCorner1());
+        assertEquals(other.getCorner1(), other.getLobbySpawnPoint());
+        MurderMysteryZone updated = handler.getZone("shared");
+        assertEquals(zone.getCorner1(), updated.getCorner1());
+        assertEquals(zone.getLobbySpawnPoint(), updated.getLobbySpawnPoint());
+    }
+
+    @Test
+    void preservesLocationsReferencedBySchematicDestinations() throws Exception {
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("scheme-shared");
+        zone.setCorner1(new Location(world, 1, 60, 1));
+        zone.setCorner2(new Location(world, 10, 70, 10));
+        handler.storeZone(zone);
+        List<Long> ids = mapCoordinateIds("scheme-shared");
+        try (Statement statement = database.createStatement()) {
+            statement.execute("INSERT INTO map_scheme (map_id, dest_corner_1, dest_corner_2, schematic) "
+                    + "SELECT id, " + ids.get(0) + ", " + ids.get(1) + ", X'01' FROM mm_map");
+        }
+
+        zone.setCorner1(new Location(world, 2, 60, 2));
+        handler.storeZone(zone);
+        try (Statement statement = database.createStatement();
+             ResultSet rows = statement.executeQuery("""
+                     SELECT l.x, l.z FROM map_scheme s JOIN location l ON l.id = s.dest_corner_1""")) {
+            assertTrue(rows.next());
+            assertEquals(1, rows.getDouble("x"));
+            assertEquals(1, rows.getDouble("z"));
+        }
+        assertEquals(zone.getCorner1(), handler.getZone("scheme-shared").getCorner1());
+    }
+
+    private List<Long> mapCoordinateIds(String name) throws Exception {
+        List<Long> ids = new ArrayList<>();
+        try (PreparedStatement statement = database.prepareStatement("""
+                     SELECT corner1, corner2, spawn_point_id FROM map_zone WHERE map_id =
+                         (SELECT id FROM mm_map WHERE name = ?)""")) {
+            statement.setString(1, name);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                for (int i = 1; i <= 3; i++) ids.add(rows.getLong(i));
+            }
+        }
+        try (Statement statement = database.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT corner1, corner2 FROM map_gold ORDER BY id")) {
+            while (rows.next()) {
+                ids.add(rows.getLong(1));
+                ids.add(rows.getLong(2));
+            }
+        }
+        try (Statement statement = database.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT coordinate_id FROM mm_offlimit ORDER BY id")) {
+            while (rows.next()) ids.add(rows.getLong(1));
+        }
+        return ids;
+    }
+
+    @Test
     void storesOffsetsAndLoadsRelocatedMapWithoutOriginWorld() throws Exception {
         Location first = new Location(world, 10.75, 65.5, 20.25);
         Location second = new Location(world, 5.25, 70, 12.5);
+        Location spawn = new Location(world, 8.5, 67, 16.25, 80, 10);
         Location gold = new Location(world, 7.25, 66.5, 15.25, 40, 5);
         Location barrier = new Location(world, 5, 65, 12);
         MurderMysteryZone zone = new MurderMysteryZone();
         zone.setMapName("relocated");
         zone.setCorner1(first);
         zone.setCorner2(second);
+        zone.setLobbySpawnPoint(spawn);
         zone.addGoldLocation(new Pair<>(gold, second));
         zone.addOffLimits(barrier);
         handler.storeZone(zone);
@@ -532,6 +657,7 @@ class SQLHandlerTest {
             assertNull(row.getString("world"));
         }
         MurderMysteryZone source = handler.getZone("relocated");
+        assertEquals(spawn, source.getLobbySpawnPoint());
         assertEquals(gold, source.getAllGoldLoc().getFirst().getFirst());
         assertEquals(barrier, source.getOffLimits().getFirst());
 
@@ -553,6 +679,7 @@ class SQLHandlerTest {
             MurderMysteryZone relocated = handler.getZone("relocated");
             assertEquals(new Location(target, 105.75, 72.5, 208.25), relocated.getCorner1());
             assertEquals(new Location(target, 100.25, 77, 200.5), relocated.getCorner2());
+            assertEquals(new Location(target, 103.5, 74, 204.25, 80, 10), relocated.getLobbySpawnPoint());
             assertEquals(new Location(target, 102.25, 73.5, 203.25, 40, 5),
                     relocated.getAllGoldLoc().getFirst().getFirst());
             assertEquals(new Location(target, 100, 72, 200), relocated.getOffLimits().getFirst());
@@ -605,13 +732,15 @@ class SQLHandlerTest {
         zone.setCorner1(new Location(world, 1, 2, 3));
         zone.setCorner2(new Location(world, 4, 5, 6));
         handler.storeZone(zone);
+        Location originalCorner = zone.getCorner1();
         try (Statement statement = database.createStatement()) {
             statement.execute("CREATE TRIGGER fail_gold BEFORE INSERT ON map_gold BEGIN SELECT RAISE(ABORT, 'test failure'); END");
         }
+        zone.setCorner1(new Location(world, 2, 2, 3));
         zone.addGoldLocation(new Pair<>(zone.getCorner1(), zone.getCorner2()));
         assertThrows(IllegalStateException.class, () -> handler.storeZone(zone));
         assertTrue(handler.getZone("map").getAllGoldLoc().isEmpty());
-        assertEquals(zone.getCorner1(), handler.getZone("map").getCorner1());
+        assertEquals(originalCorner, handler.getZone("map").getCorner1());
 
         UUID worldId = world.getUID();
         bukkit.when(() -> Bukkit.getWorld(worldId)).thenReturn(null);

@@ -1,8 +1,7 @@
 package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.MurderMystery;
-import dev.theycreeper.murdermystery.model.MurderMysteryGame;
-import dev.theycreeper.murdermystery.model.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.*;
 import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
@@ -28,18 +27,11 @@ public class MMGameManager implements Listener {
             game = new MurderMysteryGame(map);
             for (Player player : p) game.addPlayer(player);
             // TODO: make this based on percentages like real MM
-            Player murderer = getRandomPlayer(p);
-            p.remove(murderer);
-            Player detective = getRandomPlayer(p);
-            p.remove(detective);
-            game.setMurderer(murderer);
-            game.setDetective(detective);
-            game.setInnocents(p);
-            game.StartGame();
+            game.startQueue();
             activeGames.add(new MurderMysteryGameSession(game, map));
         } catch (RuntimeException e) {
             try {
-                if (game != null) game.EndGame();
+                if (game != null) game.endGame();
             } catch (RuntimeException cleanupError) {
                 e.addSuppressed(cleanupError);
             }
@@ -53,16 +45,11 @@ public class MMGameManager implements Listener {
         return true;
     }
 
-    public Player getRandomPlayer(ArrayList<Player> p) {
-        int playerIndex = (int) (Math.random() * p.size());
-        return p.get(playerIndex);
-    }
-
     public void StopGame() {
         if (activeGames.isEmpty()) throw new IllegalStateException("No game is running");
         MurderMysteryGameSession session = activeGames.getFirst();
         try {
-            session.game().EndGame();
+            session.game().endGame();
         } finally {
             MurderMystery.getInstance().getZoneCreationManager().unloadMap(session.map());
             activeGames.remove(session);

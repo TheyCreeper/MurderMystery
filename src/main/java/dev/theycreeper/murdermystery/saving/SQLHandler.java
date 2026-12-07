@@ -142,6 +142,20 @@ public class SQLHandler {
                         FOREIGN KEY(map_id) REFERENCES mm_map(id)
                     )""".formatted(autoIncrement) + engine);
 
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS pending_game (
+                        id %s,
+                        map_name TEXT NOT NULL,
+                        created_at BIGINT NOT NULL
+                    )""".formatted(autoIncrement) + engine);
+
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS pending_game_player (
+                        game_id INTEGER NOT NULL,
+                        uuid VARCHAR(36) NOT NULL,
+                        PRIMARY KEY(game_id, uuid)
+                    )""" + engine);
+
             migrateMapScheme(getConnection(), mysql);
 
             // Create index if it doesn't already exist
@@ -263,6 +277,115 @@ public class SQLHandler {
             }
         }
         statement.execute("ALTER TABLE " + table + " ADD COLUMN " + name + " " + definition);
+    }
+
+    public record PendingGame(long id, String mapName, Set<UUID> players, long createdAt) {
+    }
+
+    /**
+     * Records a game the origin server is sending players to; replaces any earlier pending entry for those players.
+     */
+    public synchronized long createPendingGame(String mapName, Collection<UUID> players) {
+        try {
+            Connection database = getConnection();
+            boolean autoCommit = database.getAutoCommit();
+            database.setAutoCommit(false);
+            try {
+                for (UUID uuid : players) deletePendingGamesFor(database, uuid);
+                long id;
+                try (PreparedStatement insert = database.prepareStatement(
+                        "INSERT INTO pending_game (map_name, created_at) VALUES (?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+                    insert.setString(1, mapName);
+                    insert.setLong(2, System.currentTimeMillis());
+                    insert.executeUpdate();
+                    try (ResultSet keys = insert.getGeneratedKeys()) {
+                        if (!keys.next()) throw new SQLException("No generated pending game id");
+                        id = keys.getLong(1);
+                    }
+                }
+                try (PreparedStatement insert = database.prepareStatement(
+                        "INSERT INTO pending_game_player (game_id, uuid) VALUES (?, ?)")) {
+                    for (UUID uuid : players) {
+                        insert.setLong(1, id);
+                        insert.setString(2, uuid.toString());
+                        insert.addBatch();
+                    }
+                    insert.executeBatch();
+                }
+                database.commit();
+                return id;
+            } catch (SQLException | RuntimeException e) {
+                database.rollback();
+                throw e;
+            } finally {
+                database.setAutoCommit(autoCommit);
+            }
+        } catch (SQLException e) {
+            logger.severe("Failed to store pending game: " + e.getMessage());
+            throw new IllegalStateException("Failed to store pending game", e);
+        }
+    }
+
+    private void deletePendingGamesFor(Connection database, UUID uuid) throws SQLException {
+        try (PreparedStatement delete = database.prepareStatement(
+                "DELETE FROM pending_game_player WHERE game_id IN (SELECT game_id FROM (SELECT game_id FROM pending_game_player WHERE uuid = ?) AS old)")) {
+            delete.setString(1, uuid.toString());
+            delete.executeUpdate();
+        }
+        try (Statement cleanup = database.createStatement()) {
+            cleanup.executeUpdate("DELETE FROM pending_game WHERE id NOT IN (SELECT game_id FROM pending_game_player)");
+        }
+    }
+
+    public synchronized PendingGame findPendingGame(UUID player, long notBefore) {
+        try {
+            Connection database = getConnection();
+            long id;
+            String mapName;
+            long createdAt;
+            try (PreparedStatement query = database.prepareStatement("""
+                    SELECT g.id, g.map_name, g.created_at FROM pending_game g
+                    JOIN pending_game_player p ON p.game_id = g.id
+                    WHERE p.uuid = ? AND g.created_at >= ? ORDER BY g.id DESC""")) {
+                query.setString(1, player.toString());
+                query.setLong(2, notBefore);
+                try (ResultSet row = query.executeQuery()) {
+                    if (!row.next()) return null;
+                    id = row.getLong("id");
+                    mapName = row.getString("map_name");
+                    createdAt = row.getLong("created_at");
+                }
+            }
+            Set<UUID> players = new LinkedHashSet<>();
+            try (PreparedStatement query = database.prepareStatement(
+                    "SELECT uuid FROM pending_game_player WHERE game_id = ?")) {
+                query.setLong(1, id);
+                try (ResultSet row = query.executeQuery()) {
+                    while (row.next()) players.add(UUID.fromString(row.getString("uuid")));
+                }
+            }
+            return new PendingGame(id, mapName, players, createdAt);
+        } catch (SQLException e) {
+            logger.severe("Failed to read pending game: " + e.getMessage());
+            throw new IllegalStateException("Failed to read pending game", e);
+        }
+    }
+
+    public synchronized void deletePendingGame(long id) {
+        try {
+            Connection database = getConnection();
+            try (PreparedStatement delete = database.prepareStatement("DELETE FROM pending_game_player WHERE game_id = ?")) {
+                delete.setLong(1, id);
+                delete.executeUpdate();
+            }
+            try (PreparedStatement delete = database.prepareStatement("DELETE FROM pending_game WHERE id = ?")) {
+                delete.setLong(1, id);
+                delete.executeUpdate();
+            }
+        } catch (SQLException e) {
+            logger.severe("Failed to delete pending game: " + e.getMessage());
+            throw new IllegalStateException("Failed to delete pending game", e);
+        }
     }
 
     public List<String> getMurderMysteryZones() {
@@ -450,44 +573,64 @@ public class SQLHandler {
                         insert.executeUpdate();
                     }
                     mapId = lastInsertId(database);
-                } else {
-                    List<Long> oldLocations = new ArrayList<>();
-                    try (PreparedStatement locations = database.prepareStatement("""
-                            SELECT corner1 FROM map_zone WHERE map_id = ?
-                            UNION SELECT corner2 FROM map_zone WHERE map_id = ?
-                            UNION SELECT spawn_point_id FROM map_zone WHERE map_id = ?
-                            UNION SELECT corner1 FROM map_gold WHERE map_id = ?
-                            UNION SELECT corner2 FROM map_gold WHERE map_id = ?
-                            UNION SELECT coordinate_id FROM mm_offlimit WHERE map_id = ?""")) {
-                        for (int i = 1; i <= 6; i++) locations.setLong(i, mapId);
-                        try (ResultSet rows = locations.executeQuery()) {
-                            while (rows.next()) oldLocations.add(rows.getLong(1));
+                }
+                List<Long> oldZone = new ArrayList<>();
+                List<Pair<Long, Long>> oldGold = new ArrayList<>();
+                List<Long> oldOffLimits = new ArrayList<>();
+                try (PreparedStatement select = database.prepareStatement(
+                        "SELECT corner1, corner2, spawn_point_id FROM map_zone WHERE map_id = ? ORDER BY id")) {
+                    select.setLong(1, mapId);
+                    try (ResultSet rows = select.executeQuery()) {
+                        if (rows.next()) {
+                            oldZone.add(rows.getLong(1));
+                            oldZone.add(rows.getLong(2));
+                            oldZone.add(rows.getLong(3));
+                            if (rows.next()) throw new IllegalStateException("Multiple zones for map " + name);
                         }
-                    }
-                    for (String table : List.of("map_zone", "map_gold", "mm_offlimit")) {
-                        try (PreparedStatement delete = database.prepareStatement("DELETE FROM " + table + " WHERE map_id = ?")) {
-                            delete.setLong(1, mapId);
-                            delete.executeUpdate();
-                        }
-                    }
-                    try (PreparedStatement cleanup = database.prepareStatement("""
-                            DELETE FROM location WHERE id = ? AND id NOT IN (
-                                SELECT corner1 FROM map_zone UNION SELECT corner2 FROM map_zone
-                                UNION SELECT corner1 FROM map_gold UNION SELECT corner2 FROM map_gold
-                                UNION SELECT coordinate_id FROM mm_offlimit
-                                UNION SELECT dest_corner_1 FROM map_scheme UNION SELECT dest_corner_2 FROM map_scheme)""")) {
-                        for (long id : oldLocations) {
-                            cleanup.setLong(1, id);
-                            cleanup.addBatch();
-                        }
-                        cleanup.executeBatch();
                     }
                 }
-                long corner1Id = insertLocation(database, zone.getCorner1());
-                long corner2Id = insertLocation(database, zone.getCorner2());
+                try (PreparedStatement select = database.prepareStatement(
+                        "SELECT corner1, corner2 FROM map_gold WHERE map_id = ? ORDER BY id")) {
+                    select.setLong(1, mapId);
+                    try (ResultSet rows = select.executeQuery()) {
+                        while (rows.next()) oldGold.add(new Pair<>(rows.getLong(1), rows.getLong(2)));
+                    }
+                }
+                try (PreparedStatement select = database.prepareStatement(
+                        "SELECT coordinate_id FROM mm_offlimit WHERE map_id = ? ORDER BY id")) {
+                    select.setLong(1, mapId);
+                    try (ResultSet rows = select.executeQuery()) {
+                        while (rows.next()) oldOffLimits.add(rows.getLong(1));
+                    }
+                }
+                Set<Long> oldLocations = new HashSet<>(oldZone);
+                for (Pair<Long, Long> pair : oldGold) {
+                    oldLocations.add(pair.getFirst());
+                    oldLocations.add(pair.getSecond());
+                }
+                oldLocations.addAll(oldOffLimits);
+                for (String table : List.of("map_zone", "map_gold", "mm_offlimit")) {
+                    try (PreparedStatement delete = database.prepareStatement("DELETE FROM " + table + " WHERE map_id = ?")) {
+                        delete.setLong(1, mapId);
+                        delete.executeUpdate();
+                    }
+                }
+                Set<Long> reusable = new HashSet<>(oldLocations);
+                if (!reusable.isEmpty()) {
+                    try (Statement references = database.createStatement(); ResultSet rows = references.executeQuery("""
+                            SELECT corner1 FROM map_zone UNION SELECT corner2 FROM map_zone
+                            UNION SELECT spawn_point_id FROM map_zone
+                            UNION SELECT corner1 FROM map_gold UNION SELECT corner2 FROM map_gold
+                            UNION SELECT coordinate_id FROM mm_offlimit
+                            UNION SELECT dest_corner_1 FROM map_scheme UNION SELECT dest_corner_2 FROM map_scheme""")) {
+                        while (rows.next()) reusable.remove(rows.getLong(1));
+                    }
+                }
+                long corner1Id = reuseLocation(database, zone.getCorner1(), oldZone.isEmpty() ? null : oldZone.get(0), reusable);
+                long corner2Id = reuseLocation(database, zone.getCorner2(), oldZone.isEmpty() ? null : oldZone.get(1), reusable);
                 long spawnPointId = zone.getLobbySpawnPoint() == null
                         ? corner1Id
-                        : insertLocation(database, spawnPoint);
+                        : reuseLocation(database, spawnPoint, oldZone.isEmpty() ? null : oldZone.get(2), reusable);
                 try (PreparedStatement insert = database.prepareStatement("""
                         INSERT INTO map_zone (map_id, corner1, corner2, spawn_point_id) VALUES (?, ?, ?, ?)""")) {
                     insert.setLong(1, mapId);
@@ -496,17 +639,37 @@ public class SQLHandler {
                     insert.setLong(4, spawnPointId);
                     insert.executeUpdate();
                 }
-                for (Pair<Location, Location> gold : zone.getAllGoldLoc()) {
-                    insertLocationPair(database, "map_gold", mapId,
-                            zone.getRelativeLocation(gold.getFirst()), zone.getRelativeLocation(gold.getSecond()));
+                for (int i = 0; i < zone.getAllGoldLoc().size(); i++) {
+                    Pair<Location, Location> gold = zone.getAllGoldLoc().get(i);
+                    Pair<Long, Long> old = i < oldGold.size() ? oldGold.get(i) : null;
+                    long firstId = reuseLocation(database, zone.getRelativeLocation(gold.getFirst()),
+                            old == null ? null : old.getFirst(), reusable);
+                    long secondId = reuseLocation(database, zone.getRelativeLocation(gold.getSecond()),
+                            old == null ? null : old.getSecond(), reusable);
+                    try (PreparedStatement insert = database.prepareStatement(
+                            "INSERT INTO map_gold (map_id, corner1, corner2) VALUES (?, ?, ?)")) {
+                        insert.setLong(1, mapId);
+                        insert.setLong(2, firstId);
+                        insert.setLong(3, secondId);
+                        insert.executeUpdate();
+                    }
                 }
-                for (Location location : zone.getOffLimits()) {
-                    long locationId = insertLocation(database, zone.getRelativeLocation(location));
+                for (int i = 0; i < zone.getOffLimits().size(); i++) {
+                    Location location = zone.getOffLimits().get(i);
+                    long locationId = reuseLocation(database, zone.getRelativeLocation(location),
+                            i < oldOffLimits.size() ? oldOffLimits.get(i) : null, reusable);
                     try (PreparedStatement insert = database.prepareStatement("INSERT INTO mm_offlimit (map_id, coordinate_id) VALUES (?, ?)")) {
                         insert.setLong(1, mapId);
                         insert.setLong(2, locationId);
                         insert.executeUpdate();
                     }
+                }
+                try (PreparedStatement cleanup = database.prepareStatement("DELETE FROM location WHERE id = ?")) {
+                    for (long id : reusable) {
+                        cleanup.setLong(1, id);
+                        cleanup.addBatch();
+                    }
+                    cleanup.executeBatch();
                 }
             });
         } catch (SQLException e) {
@@ -529,15 +692,20 @@ public class SQLHandler {
         }
     }
 
-    private void insertLocationPair(Connection database, String table, long mapId, Location first, Location second) throws SQLException {
-        long firstId = insertLocation(database, first);
-        long secondId = insertLocation(database, second);
-        try (PreparedStatement insert = database.prepareStatement("INSERT INTO " + table + " (map_id, corner1, corner2) VALUES (?, ?, ?)")) {
-            insert.setLong(1, mapId);
-            insert.setLong(2, firstId);
-            insert.setLong(3, secondId);
-            insert.executeUpdate();
+    private long reuseLocation(Connection database, Location location, Long oldId, Set<Long> reusable) throws SQLException {
+        if (oldId == null || !reusable.remove(oldId)) return insertLocation(database, location);
+        try (PreparedStatement update = database.prepareStatement(
+                "UPDATE location SET world = ?, x = ?, y = ?, z = ?, yaw = ?, pitch = ? WHERE id = ?")) {
+            update.setString(1, location.getWorld() == null ? null : location.getWorld().getUID().toString());
+            update.setDouble(2, location.getX());
+            update.setDouble(3, location.getY());
+            update.setDouble(4, location.getZ());
+            update.setFloat(5, location.getYaw());
+            update.setFloat(6, location.getPitch());
+            update.setLong(7, oldId);
+            update.executeUpdate();
         }
+        return oldId;
     }
 
     private long insertLocation(Connection database, Location location) throws SQLException {
