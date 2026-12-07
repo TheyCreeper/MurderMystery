@@ -113,6 +113,25 @@ class SQLHandlerTest {
     }
 
     @Test
+    void storesFindsAndReplacesPendingGames() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
+        long first = handler.createPendingGame("house", List.of(a, b));
+        SQLHandler.PendingGame found = handler.findPendingGame(b, 0);
+        assertEquals(first, found.id());
+        assertEquals("house", found.mapName());
+        assertEquals(java.util.Set.of(a, b), found.players());
+        assertNull(handler.findPendingGame(c, 0));
+        assertNull(handler.findPendingGame(a, System.currentTimeMillis() + 60_000));
+
+        long second = handler.createPendingGame("castle", List.of(a, c));
+        assertEquals(second, handler.findPendingGame(a, 0).id());
+        assertNull(handler.findPendingGame(b, 0));
+
+        handler.deletePendingGame(second);
+        assertNull(handler.findPendingGame(a, 0));
+    }
+
+    @Test
     void migratesLegacySchemeWithoutLosingData() throws Exception {
         try (Statement statement = database.createStatement()) {
             statement.execute("PRAGMA foreign_keys = ON");

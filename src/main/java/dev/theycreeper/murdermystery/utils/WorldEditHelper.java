@@ -78,6 +78,62 @@ public class WorldEditHelper {
         }
     }
 
+    public record VerifyResult(long checked, long mismatches, BlockVector3 firstMismatch) {
+        public boolean matches() {
+            return mismatches == 0;
+        }
+    }
+
+    /**
+     * Compares the world against a schematic in time-boxed slices so the server thread is never stalled.
+     */
+    public static void verifySchematic(byte[] schematicData, Location destCorner,
+                                       Consumer<VerifyResult> onComplete, Consumer<Exception> onFailure) throws IOException {
+        World targetWorld = Bukkit.getWorld("world");
+        if (targetWorld == null) throw new IllegalStateException("Destination world 'world' is not loaded");
+        Clipboard clipboard;
+        try (ByteArrayInputStream input = new ByteArrayInputStream(schematicData);
+             var reader = ClipboardFormats.findByAlias("schem").getReader(input)) {
+            clipboard = reader.read();
+        }
+        Region region = clipboard.getRegion();
+        BlockVector3 offset = BlockVector3.at(destCorner.x(), destCorner.y(), destCorner.z())
+                .subtract(clipboard.getOrigin());
+        BlockVector3 min = region.getMinimumPoint();
+        BlockVector3 size = region.getMaximumPoint().subtract(min).add(1, 1, 1);
+        long volume = (long) size.x() * size.y() * size.z();
+        var world = BukkitAdapter.adapt(targetWorld);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            private long index;
+            private long mismatches;
+            private BlockVector3 first;
+
+            @Override
+            public void run() {
+                try {
+                    long deadline = System.nanoTime() + 20_000_000L;
+                    while (index < volume) {
+                        long i = index++;
+                        int dx = (int) (i % size.x());
+                        int dz = (int) (i / size.x() % size.z());
+                        int dy = (int) (i / ((long) size.x() * size.z()));
+                        BlockVector3 source = min.add(dx, dy, dz);
+                        BlockVector3 target = source.add(offset);
+                        if (!clipboard.getBlock(source).equals(world.getBlock(target))) {
+                            if (mismatches++ == 0) first = target;
+                        }
+                        if ((i & 1023) == 0 && System.nanoTime() > deadline) return;
+                    }
+                    cancel();
+                    onComplete.accept(new VerifyResult(volume, mismatches, first));
+                } catch (RuntimeException e) {
+                    cancel();
+                    onFailure.accept(e);
+                }
+            }
+        }.runTaskTimer(MurderMystery.getInstance(), 1L, 1L);
+    }
+
     public static boolean isPasting() {
         return activePaste != null;
     }
