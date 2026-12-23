@@ -4,7 +4,6 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -16,7 +15,6 @@ import org.bukkit.inventory.ItemStack;
 import java.io.IOException;
 import java.sql.*;
 import java.util.*;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class SQLHandler {
@@ -400,6 +398,10 @@ public class SQLHandler {
     }
 
     public MurderMysteryZone getZone(String name) {
+        return getZone(name, null);
+    }
+
+    public MurderMysteryZone getZone(String name, World copiedWorld) {
         try {
             Connection database = getConnection();
             try (PreparedStatement statement = database.prepareStatement("SELECT id FROM mm_map WHERE name = ?")) {
@@ -410,8 +412,10 @@ public class SQLHandler {
                     if (rows.next()) throw new IllegalStateException("Multiple maps named " + name);
                     MurderMysteryZone zone = new MurderMysteryZone();
                     zone.setMapName(name);
-                    boolean destination = "destination".equals(ConfigHandler.getInstance().getServerType());
-                    List<Pair<Location, Location>> corners = getLocationPairs(database, "map_zone", mapId, null, !destination);
+                    boolean destination = copiedWorld == null
+                            && "destination".equals(ConfigHandler.getInstance().getServerType());
+                    List<Pair<Location, Location>> corners = getLocationPairs(database, "map_zone", mapId, null,
+                            !destination && copiedWorld == null);
                     if (corners.size() != 1) {
                         throw new IllegalStateException("Map " + name + " must have exactly one zone");
                     }
@@ -420,7 +424,7 @@ public class SQLHandler {
                     double dx = 0;
                     double dy = 0;
                     double dz = 0;
-                    World world = null;
+                    World world = copiedWorld;
                     if (destination) {
                         world = Bukkit.getWorld("world");
                         if (world == null) throw new IllegalStateException("Destination world 'world' is not loaded");
@@ -432,6 +436,9 @@ public class SQLHandler {
                                 first.getYaw(), first.getPitch());
                         second = new Location(world, second.x() + dx, second.y() + dy, second.z() + dz,
                                 second.getYaw(), second.getPitch());
+                    } else if (copiedWorld != null) {
+                        first.setWorld(copiedWorld);
+                        second.setWorld(copiedWorld);
                     }
                     zone.setCorner1(first);
                     zone.setCorner2(second);
@@ -441,8 +448,8 @@ public class SQLHandler {
                         spawn.setLong(1, mapId);
                         try (ResultSet location = spawn.executeQuery()) {
                             if (!location.next()) throw new IllegalStateException("Map " + name + " has no spawn point");
-                            Location spawnPoint = destination
-                                    ? readCoordinates(location, "", null)
+                            Location spawnPoint = destination || copiedWorld != null
+                                    ? readCoordinates(location, "", copiedWorld)
                                     : readLocation(location, "");
                             if (destination) {
                                 spawnPoint = new Location(world, spawnPoint.x() + dx, spawnPoint.y() + dy,

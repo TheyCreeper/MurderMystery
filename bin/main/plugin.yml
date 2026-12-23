@@ -1,12 +1,36 @@
 name: MurderMystery
 version: 1.0.0
-main: dev.theycreeper.MurderMystery.MurderMystery
+main: dev.theycreeper.murdermystery.MurderMystery
 api-version: '26.3'
 description: Simple MurderMystery plugin
+depend: [WorldEdit]
+softdepend: [MiniGameManager]
 commands:
-  MurderMystery:
-    permission: MurderMystery.commands.MurderMystery
-    description: See a player's inventory
-  ecsee:
-    permission: MurderMystery.commands.ecsee
-    description: Allows you to access a player's enderchest
+  mmstart:
+    permission: murdermystery.commands.mmstart
+    description: Start a murder mystery game
+    usage: /mmstart <map>
+  mmstop:
+    permission: murdermystery.commands.mmstop
+  mmnew:
+    permission: murdermystery.commands.mmnew
+    description: Create a new murder mystery map
+  mmedit:
+    permission: murdermystery.commands.mmedit
+    description: Edit an existing mm map
+    usage: /mmedit <map>
+  mmupdatemaps:
+    permission: murdermystery.commands.mmupdatemaps
+    description: Update a map schematic
+    usage: /mmupdatemaps <map>
+  mmverifymaps:
+    permission: murdermystery.commands.mmverifymaps
+    description: Check that destination worlds match the schematics in the database
+    usage: /mmverifymaps [map]
+  party:
+    description: Manage your party
+    aliases: [p]
+    usage: /party <player...> or /party <invite|accept|decline|kick> <player> or /party <leave|list|disband>
+  testparty:
+    description: Create a test party
+    usage: /testparty <number>

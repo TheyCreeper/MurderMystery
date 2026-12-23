@@ -3,7 +3,6 @@ package dev.theycreeper.murdermystery.saving;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -60,6 +59,28 @@ class SQLHandlerTest {
     void tearDown() throws Exception {
         if (bukkit != null) bukkit.close();
         database.close();
+    }
+
+    @Test
+    void loadsMapCoordinatesIntoCopiedWorldWithoutLoadingOriginalWorld() {
+        MurderMysteryZone zone = new MurderMysteryZone();
+        zone.setMapName("copy");
+        zone.setCorner1(new Location(world, 1, 60, 2));
+        zone.setCorner2(new Location(world, 10, 70, 12));
+        zone.setLobbySpawnPoint(new Location(world, 3, 65, 4, 90, 10));
+        zone.addGoldLocation(new Pair<>(new Location(world, 4, 61, 5), new Location(world, 6, 62, 7)));
+        zone.addOffLimits(new Location(world, 8, 63, 9));
+        handler.storeZone(zone);
+        bukkit.when(() -> Bukkit.getWorld(world.getUID())).thenReturn(null);
+
+        World copy = mock(World.class);
+        MurderMysteryZone loaded = handler.getZone("copy", copy);
+
+        assertEquals(new Location(copy, 1, 60, 2), loaded.getCorner1());
+        assertEquals(new Location(copy, 10, 70, 12), loaded.getCorner2());
+        assertEquals(new Location(copy, 3, 65, 4, 90, 10), loaded.getLobbySpawnPoint());
+        assertEquals(new Location(copy, 4, 61, 5), loaded.getAllGoldLoc().getFirst().getFirst());
+        assertEquals(List.of(new Location(copy, 8, 63, 9)), loaded.getOffLimits());
     }
 
     @Test

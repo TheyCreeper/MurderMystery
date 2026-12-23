@@ -4,7 +4,7 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.PlayerType;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
+import dev.theycreeper.murdermystery.model.MMPlayer;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -19,6 +19,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MMGameManagerTest {
+    @Test
+    void choosesDistinctMurdererAndDetective() {
+        MurderMysteryGame game = new MurderMysteryGame(new MurderMysteryZone());
+        Player first = mock(Player.class);
+        Player second = mock(Player.class);
+        List<MMPlayer> players = List.of(new MMPlayer(first), new MMPlayer(second));
+        for (int i = 0; i < 20; i++) {
+            List<Player> roles = game.getPlayerForRoles(players);
+            assertNotSame(roles.getFirst(), roles.getLast());
+        }
+    }
+
     @Test
     void mapPasteBlocksStartingGamesAndEditing() {
         try (MockedStatic<WorldEditHelper> helper = mockStatic(WorldEditHelper.class)) {
@@ -115,6 +127,27 @@ class MMGameManagerTest {
             assertFalse(manager.hasActiveGame());
             verify(game).endGame();
             verify(zones).unloadMap(map);
+        }
+    }
+
+    @Test
+    void managedGameStartsImmediatelyAndReportsCompletionOnce() {
+        MurderMystery plugin = mock(MurderMystery.class);
+        ZoneCreationManager zones = mock(ZoneCreationManager.class);
+        MurderMysteryZone map = new MurderMysteryZone();
+        Runnable finished = mock(Runnable.class);
+        when(plugin.getZoneCreationManager()).thenReturn(zones);
+        when(zones.loadMap(map)).thenReturn(true);
+        try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
+             MockedConstruction<MurderMysteryGame> games = mockConstruction(MurderMysteryGame.class)) {
+            instance.when(MurderMystery::getInstance).thenReturn(plugin);
+            MMGameManager manager = new MMGameManager();
+            assertTrue(manager.startManagedGame(new ArrayList<>(), map, finished));
+            MurderMysteryGame game = games.constructed().getFirst();
+            verify(game).startManagedGame();
+            verify(game, never()).startQueue();
+            manager.StopGame();
+            verify(finished, times(1)).run();
         }
     }
 

@@ -238,8 +238,10 @@ public class MurderMysteryGame implements Listener {
     }
 
     public List<Player> getPlayerForRoles(List<MMPlayer> p) {
+        if (p.size() == 1) return List.of(p.getFirst().getPlayer(), p.getFirst().getPlayer());
         int playerIndex1 = (int) (Math.random() * p.size());
-        int playerIndex2 = (int) (Math.random() * p.size());
+        int playerIndex2 = (int) (Math.random() * (p.size() - 1));
+        if (playerIndex2 >= playerIndex1) playerIndex2++;
         List<Player> toRet = new ArrayList<>();
         toRet.add(p.get(playerIndex1).getPlayer());
         toRet.add(p.get(playerIndex2).getPlayer());
@@ -247,6 +249,13 @@ public class MurderMysteryGame implements Listener {
     }
 
     public void startQueue() {
+        startTicker();
+    }
+
+    public void startManagedGame() {
+        if (playerList.size() < 2) throw new IllegalStateException("At least two players are required");
+        isQueuing = false;
+        startGame();
         startTicker();
     }
 

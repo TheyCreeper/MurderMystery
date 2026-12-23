@@ -2,7 +2,6 @@ package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.*;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 
@@ -15,8 +14,17 @@ public class MMGameManager implements Listener {
     }
 
     public boolean StartGame(ArrayList<Player> p, MurderMysteryZone map) {
+        return startGame(p, map, false, () -> {});
+    }
+
+    public boolean startManagedGame(ArrayList<Player> players, MurderMysteryZone map, Runnable onFinished) {
+        return startGame(players, map, true, onFinished);
+    }
+
+    private Runnable onFinished = () -> {};
+
+    private boolean startGame(ArrayList<Player> p, MurderMysteryZone map, boolean managed, Runnable onFinished) {
         if (hasActiveGame()) throw new IllegalStateException("A game is already running");
-        if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         ZoneCreationManager zones = MurderMystery.getInstance().getZoneCreationManager();
         if (zones.hasEditors()) {
             throw new IllegalStateException("Finish editing maps before starting a game");
@@ -27,8 +35,10 @@ public class MMGameManager implements Listener {
             game = new MurderMysteryGame(map);
             for (Player player : p) game.addPlayer(player);
             // TODO: make this based on percentages like real MM
-            game.startQueue();
+            if (managed) game.startManagedGame();
+            else game.startQueue();
             activeGames.add(new MurderMysteryGameSession(game, map));
+            this.onFinished = onFinished;
         } catch (RuntimeException e) {
             try {
                 if (game != null) game.endGame();
@@ -51,8 +61,14 @@ public class MMGameManager implements Listener {
         try {
             session.game().endGame();
         } finally {
-            MurderMystery.getInstance().getZoneCreationManager().unloadMap(session.map());
-            activeGames.remove(session);
+            try {
+                MurderMystery.getInstance().getZoneCreationManager().unloadMap(session.map());
+            } finally {
+                activeGames.remove(session);
+                Runnable finished = onFinished;
+                onFinished = () -> {};
+                finished.run();
+            }
         }
     }
 

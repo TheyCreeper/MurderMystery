@@ -1,1 +1,3 @@
 rootProject.name = 'MurderMystery'
+
+includeBuild('../MiniGameManager')

@@ -1,6 +1,5 @@
 package dev.theycreeper.murdermystery.commands;
 
-import dev.theycreeper.murdermystery.manager.PartyManager;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.entity.Player;

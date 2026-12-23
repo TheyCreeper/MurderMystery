@@ -6,7 +6,6 @@ import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;

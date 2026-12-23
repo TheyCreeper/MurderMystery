@@ -3,12 +3,10 @@ package dev.theycreeper.murdermystery;
 import dev.theycreeper.murdermystery.commands.*;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
-import dev.theycreeper.murdermystery.manager.PartyManager;
-import dev.theycreeper.murdermystery.manager.ServerTransferManager;
+import dev.theycreeper.murdermystery.manager.ManagedMurderMystery;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.CollisionTask;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
@@ -35,6 +33,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
     private ItemDisplayCollideListener itemDisplayCollideListener;
     private PlayerJoinListener playerJoinListener;
     private MurderMysteryGame murderMysteryGame;
+    private boolean managerRegistered;
 
     public static MurderMystery getInstance() {
         return instance;
@@ -93,10 +92,18 @@ public class MurderMystery extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("MurderMystery enabled!");
         SQLHandler.getInstance().init();
+        if (getServer().getPluginManager().isPluginEnabled("MiniGameManager")) {
+            ManagedMurderMystery.register(this, gameManager);
+            managerRegistered = true;
+        }
     }
 
     @Override
     public void onDisable() {
+        if (managerRegistered && getServer().getPluginManager().isPluginEnabled("MiniGameManager")) {
+            ManagedMurderMystery.unregister(this);
+            managerRegistered = false;
+        }
         WorldEditHelper.cancelPaste();
         if (gameManager != null && gameManager.hasActiveGame()) gameManager.StopGame();
         if (zoneCreationManager != null) {
@@ -114,8 +121,6 @@ public class MurderMystery extends JavaPlugin implements Listener {
         Objects.requireNonNull(this.getCommand("mmedit")).setExecutor(new MMZoneEditCommand());
         Objects.requireNonNull(this.getCommand("mmupdatemaps")).setExecutor(new UpdateMapsCommand());
         Objects.requireNonNull(this.getCommand("mmverifymaps")).setExecutor(new VerifyMapsCommand());
-        Objects.requireNonNull(this.getCommand("party")).setExecutor(new PartyCommand(partyManager));
-        Objects.requireNonNull(this.getCommand("testparty")).setExecutor(new MakePartyCommand());
     }
 
     private void handleConfig() {

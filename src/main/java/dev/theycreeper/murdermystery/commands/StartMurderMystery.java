@@ -1,12 +1,10 @@
 package dev.theycreeper.murdermystery.commands;
 
 import dev.theycreeper.murdermystery.manager.MMGameManager;
-import dev.theycreeper.murdermystery.manager.ServerTransferManager;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;

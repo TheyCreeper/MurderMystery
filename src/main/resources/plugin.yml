@@ -4,6 +4,7 @@ main: dev.theycreeper.murdermystery.MurderMystery
 api-version: '26.3'
 description: Simple MurderMystery plugin
 depend: [WorldEdit]
+softdepend: [MiniGameManager]
 commands:
   mmstart:
     permission: murdermystery.commands.mmstart

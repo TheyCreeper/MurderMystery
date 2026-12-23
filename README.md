@@ -1,5 +1,35 @@
 # MurderMystery
 
+## MiniGameManager integration
+
+When MiniGameManager is installed and enabled before MurderMystery, this plugin
+registers the game ID `murdermystery` automatically. Install PartyLib,
+MiniGameManager, MurderMystery, and WorldEdit on the same Paper server.
+
+1. In MiniGameManager, run `/addgame murdermystery`, then
+   `/addmap murdermystery <map-name>` and `/editmap murdermystery <map-name>`.
+2. In that original map world, build the map and use `/mmnew <map-name>` to
+   save its MurderMystery zone, lobby spawn, gold areas, and off-limits blocks.
+   The names must match, and the zone must describe the original map world:
+   its coordinates are applied to the manager's world copy.
+3. Use `/savexit` after saving the map. Players join with
+   `/queue murdermystery`. Players wait at the MurderMystery lobby spawn with
+   a queue scoreboard; `/queue leave` returns a player to their previous location.
+   MiniGameManager controls the countdown through its
+   `queue-countdown-seconds` setting. MurderMystery's `min-player` setting
+   controls the minimum (at least two), and the maximum is 16. Only one
+   MurderMystery game can run at a time.
+
+MiniGameManager uses PartyLib parties, not MurderMystery's separate standalone
+party system. If both plugins register `/party`, use PartyLib's namespaced
+commands such as `/partylib:party invite <player>` and
+`/partylib:party accept <leader>` for managed games.
+
+The existing `/mmstart` and `/mmstop` commands remain available for standalone
+games. The manager integration uses copied local worlds, not the existing
+proxy transfer workflow. For local development, this project's composite
+Gradle build expects `../MiniGameManager` and its `../PartyLib` sibling.
+
 ## Map editing
 
 Use `/mmnew <map>` to create a map, or `/mmedit <map>` to edit an existing

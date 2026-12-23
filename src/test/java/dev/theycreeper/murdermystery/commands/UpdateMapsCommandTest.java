@@ -6,7 +6,6 @@ import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.saving.SQLHandler;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
-import dev.theycreeper.murdermystery.utils.WorldEditHelper;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
