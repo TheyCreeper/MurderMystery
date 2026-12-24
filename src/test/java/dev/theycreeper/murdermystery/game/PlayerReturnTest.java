@@ -4,7 +4,8 @@ import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.listeners.OnPlayerLeaveListener;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.manager.MMGameManager;
-import dev.theycreeper.murdermystery.saving.MMSqlHandler;
+import dev.theycreeper.miniGameManager.manager.SQLHandler;
+import dev.theycreeper.miniGameManager.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
@@ -34,7 +35,7 @@ class PlayerReturnTest {
         try (Fixture f = new Fixture()) {
             f.game.setInnocents(f.game.getPlayerList());
             f.game.endGame();
-            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.CREATIVE));
+            f.normalStates.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE));
             verify(f.player).teleport(f.savedLocation);
             verify(f.move, never()).setCancelled(true);
             assertFalse(f.game.isReturningPlayer(f.player));
@@ -55,7 +56,7 @@ class PlayerReturnTest {
             verify(f.game).createDetectiveBow(f.gameLocation, f.player.getUniqueId());
             assertNull(f.game.getMmPlayer(f.player));
             f.game.endGame();
-            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.CREATIVE), times(1));
+            f.normalStates.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE), times(1));
             verify(f.player, times(1)).teleport(f.savedLocation);
         }
     }
@@ -83,14 +84,14 @@ class PlayerReturnTest {
             assertNull(f.game.getMmPlayer(f.player));
             assertFalse(f.game.isReturningPlayer(f.player));
             f.game.endGame();
-            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.CREATIVE), times(1));
+            f.normalStates.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.CREATIVE), times(1));
         }
     }
 
     private static class Fixture implements AutoCloseable {
         final MurderMystery plugin = mock(MurderMystery.class);
         final MMGameManager manager = mock(MMGameManager.class);
-        final MMSqlHandler database = mock(MMSqlHandler.class);
+        final SQLHandler database = mock(SQLHandler.class);
         final World world = mock(World.class);
         final Player player = mock(Player.class);
         final UUID uuid = UUID.randomUUID();
@@ -99,13 +100,14 @@ class PlayerReturnTest {
         final MurderMysteryGame game = spy(new MurderMysteryGame(new MurderMysteryZone()));
         final PlayerMoveEvent move = mock(PlayerMoveEvent.class);
         final MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
-        final MockedStatic<MMSqlHandler> sql = mockStatic(MMSqlHandler.class);
+        final MockedStatic<SQLHandler> sql = mockStatic(SQLHandler.class);
         final MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
         final MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class);
+        final MockedStatic<PlayerStateChanger> normalStates = mockStatic(PlayerStateChanger.class);
 
         Fixture() {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
-            sql.when(MMSqlHandler::getInstance).thenReturn(database);
+            sql.when(SQLHandler::getInstance).thenReturn(database);
             bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of());
             ScoreboardManager scoreboards = mock(ScoreboardManager.class);
             when(scoreboards.getNewScoreboard()).thenReturn(mock(Scoreboard.class));
@@ -116,7 +118,7 @@ class PlayerReturnTest {
             when(player.getUniqueId()).thenReturn(uuid);
             when(player.teleport(any(Location.class))).thenReturn(true);
             when(player.getLocation()).thenReturn(gameLocation);
-            when(database.getPlayerGamemode(uuid)).thenReturn(GameMode.CREATIVE);
+            when(database.getPlayerGameMode(uuid)).thenReturn(GameMode.CREATIVE);
             when(database.getPlayerLocation(uuid)).thenReturn(savedLocation);
             when(manager.isPlayerInGame(player)).thenReturn(true);
             when(manager.getPlayerGame(player)).thenReturn(game);
@@ -127,6 +129,7 @@ class PlayerReturnTest {
 
         @Override
         public void close() {
+            normalStates.close();
             states.close();
             bukkit.close();
             sql.close();

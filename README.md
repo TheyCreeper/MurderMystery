@@ -63,6 +63,8 @@ Stopping a game with `/mmstop` restores participants' saved inventories, game
 modes, and locations. Players who disconnect during a game are restored too.
 At the start of a game, players are spread deterministically across distinct
 safe locations in the gold areas, one block above each area's first corner.
+Large areas are sampled first for faster startup; if the sample does not contain
+enough safe locations, the remaining columns are searched too.
 Locations need safe floors and headroom, but do not require a roof. The game
 cannot start without enough suitable locations for every player. The search is
 limited to 100,000 gold-area columns (including

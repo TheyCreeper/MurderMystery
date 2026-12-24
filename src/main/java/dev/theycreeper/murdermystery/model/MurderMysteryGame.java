@@ -1,6 +1,7 @@
 package dev.theycreeper.murdermystery.model;
 
 import dev.theycreeper.miniGameManager.manager.SQLHandler;
+import dev.theycreeper.miniGameManager.MiniGameManager;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.listeners.DetectiveArrowListener;
 import dev.theycreeper.murdermystery.listeners.ItemCollectListener;
@@ -40,6 +41,7 @@ import java.util.UUID;
 
 public class MurderMysteryGame implements Listener {
     private static final int MAX_SPAWN_SEARCH_BLOCKS = 100_000;
+    private static final int SPAWN_SAMPLE_BLOCKS = 2_048;
     private BukkitRunnable ticker, goldSpawner;
     List<MMPlayer> playerList = new ArrayList<MMPlayer>();
     int playersLeft, murdererKills, goldTickCounter;
@@ -73,6 +75,10 @@ public class MurderMysteryGame implements Listener {
         teleportToMapSpawn(player);
     }
 
+    public void addManagedPlayer(Player player) {
+        playerList.add(new MMPlayer(player));
+    }
+
     public void removePlayer(Player player) {
         MMPlayer mmPlayer = getMmPlayer(player);
         if (mmPlayer == null) throw new IllegalStateException("Player is not in this game");
@@ -93,6 +99,10 @@ public class MurderMysteryGame implements Listener {
                 } else if (mmPlayer.getPlayerState() == PlayerState.alive
                         && mmPlayer.getPlayerType() == PlayerType.murderer) {
                     MurderMystery.getInstance().getGameManager().innocentsWin(this);
+                }
+                if (mmPlayer.getPlayerState() == PlayerState.alive
+                        && mmPlayer.getPlayerType() != PlayerType.murderer && !isInnocentsLeft()) {
+                    MurderMystery.getInstance().getGameManager().murdererWin(this);
                 }
             } catch (RuntimeException e) {
                 if (failure == null) failure = e;
@@ -288,21 +298,10 @@ public class MurderMysteryGame implements Listener {
         Set<Location> spawns = new HashSet<>();
         int mapMinY = Math.min(mapCorner1.getBlockY(), mapCorner2.getBlockY());
         int mapMaxY = Math.max(mapCorner1.getBlockY(), mapCorner2.getBlockY());
-        for (Pair<Location, Location> area : goldAreas) {
-            Location first = area.getFirst();
-            Location second = area.getSecond();
-            long y = (long) first.getBlockY() + 1;
-            if (y < world.getMinHeight() + 1L || y + 1 >= world.getMaxHeight()
-                    || y < mapMinY || y + 1 > mapMaxY) continue;
-            int minX = Math.min(first.getBlockX(), second.getBlockX());
-            int maxX = Math.max(first.getBlockX(), second.getBlockX());
-            int minZ = Math.min(first.getBlockZ(), second.getBlockZ());
-            int maxZ = Math.max(first.getBlockZ(), second.getBlockZ());
-            for (long x = minX; x <= maxX; x++) {
-                for (long z = minZ; z <= maxZ; z++) {
-                    addSafeSpawn(spawns, world, (int) x, (int) y, (int) z);
-                }
-            }
+        long stride = Math.max(1, (searchBlocks + SPAWN_SAMPLE_BLOCKS - 1) / SPAWN_SAMPLE_BLOCKS);
+        collectSpawns(goldAreas, world, mapMinY, mapMaxY, stride, false, spawns);
+        if (spawns.size() < playerList.size() && stride > 1) {
+            collectSpawns(goldAreas, world, mapMinY, mapMaxY, stride, true, spawns);
         }
         if (spawns.size() < playerList.size()) {
             throw new IllegalStateException("Not enough distinct safe spawns in the gold areas for all players");
@@ -358,6 +357,29 @@ public class MurderMysteryGame implements Listener {
         }
     }
 
+    private void collectSpawns(List<Pair<Location, Location>> goldAreas, World world, int mapMinY, int mapMaxY,
+                               long stride, boolean remaining, Set<Location> spawns) {
+        long index = 0;
+        for (Pair<Location, Location> area : goldAreas) {
+            Location first = area.getFirst();
+            Location second = area.getSecond();
+            long y = (long) first.getBlockY() + 1;
+            if (y < world.getMinHeight() + 1L || y + 1 >= world.getMaxHeight()
+                    || y < mapMinY || y + 1 > mapMaxY) continue;
+            int minX = Math.min(first.getBlockX(), second.getBlockX());
+            int maxX = Math.max(first.getBlockX(), second.getBlockX());
+            int minZ = Math.min(first.getBlockZ(), second.getBlockZ());
+            int maxZ = Math.max(first.getBlockZ(), second.getBlockZ());
+            for (long x = minX; x <= maxX; x++) {
+                for (long z = minZ; z <= maxZ; z++) {
+                    boolean sampled = index++ % stride == 0
+                            || (x == maxX && z == maxZ);
+                    if (sampled != remaining) addSafeSpawn(spawns, world, (int) x, (int) y, (int) z);
+                }
+            }
+        }
+    }
+
     private void addSafeSpawn(Set<Location> spawns, World world, int x, int y, int z) {
         Location location = new Location(world, x + 0.5, y, z + 0.5);
         if (!world.getWorldBorder().isInside(location)) return;
@@ -405,6 +427,7 @@ public class MurderMysteryGame implements Listener {
         player.setFoodLevel(20);
         player.setFireTicks(0);
         for (Player online : Bukkit.getOnlinePlayers()) {
+            online.showPlayer(MiniGameManager.getInstance(), player);
             online.showPlayer(MurderMystery.getInstance(), player);
         }
     }

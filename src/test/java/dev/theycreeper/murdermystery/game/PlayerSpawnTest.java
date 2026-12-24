@@ -160,6 +160,45 @@ class PlayerSpawnTest {
     }
 
     @Test
+    void samplesLargeAreasAndStillUsesDistantSafeSpawns() {
+        try (Fixture f = new Fixture()) {
+            f.zone.setCorner1(new Location(f.world, 9999, 16, 0));
+            f.zone.getAllGoldLoc().clear();
+            f.zone.addGoldLocation(new Pair<>(new Location(f.world, 0, 9, 0),
+                    new Location(f.world, 9999, 9, 0)));
+            Block floor = f.block(Material.STONE);
+            when(f.world.getBlockAt(anyInt(), eq(9), eq(0))).thenReturn(floor);
+            Player first = f.addPlayer();
+            Player second = f.addPlayer();
+
+            f.game.startGame();
+
+            verify(first).teleport(argThat((Location location) -> location.getBlockX() == 0));
+            verify(second).teleport(argThat((Location location) -> location.getBlockX() == 9999));
+            verify(f.world, atMost(2050)).getBlockAt(anyInt(), eq(9), eq(0));
+        }
+    }
+
+    @Test
+    void fallsBackToFullSearchWhenSamplingMissesSafeSpawns() {
+        try (Fixture f = new Fixture()) {
+            f.zone.setCorner1(new Location(f.world, 9999, 16, 0));
+            f.zone.getAllGoldLoc().clear();
+            f.zone.addGoldLocation(new Pair<>(new Location(f.world, 0, 9, 0),
+                    new Location(f.world, 9999, 9, 0)));
+            f.floor(1, Material.STONE);
+            f.floor(2, Material.STONE);
+            Player first = f.addPlayer();
+            Player second = f.addPlayer();
+
+            f.game.startGame();
+
+            verify(first).teleport(argThat((Location location) -> location.getBlockX() == 1));
+            verify(second).teleport(argThat((Location location) -> location.getBlockX() == 2));
+        }
+    }
+
+    @Test
     void rejectsMissingGoldAreasAndOversizedSearches() {
         try (Fixture f = new Fixture()) {
             Player player = f.addPlayer();

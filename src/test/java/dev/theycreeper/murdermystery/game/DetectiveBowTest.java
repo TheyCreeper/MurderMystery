@@ -1,6 +1,7 @@
 package dev.theycreeper.murdermystery.game;
 
 import dev.theycreeper.murdermystery.MurderMystery;
+import dev.theycreeper.miniGameManager.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.model.FakePlayer;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
 import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
@@ -30,7 +31,8 @@ class DetectiveBowTest {
     void detectiveDeathDropsOneBowAndOnlyLivingInnocentCanPickItUp() {
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
-             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class)) {
+             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class);
+             MockedStatic<PlayerStateChanger> sharedStates = mockStatic(PlayerStateChanger.class)) {
             MurderMystery plugin = mock(MurderMystery.class);
             CorpseManager corpses = mock(CorpseManager.class);
             FakePlayer corpse = mock(FakePlayer.class);
@@ -64,6 +66,7 @@ class DetectiveBowTest {
             assertEquals(PlayerType.innocent, game.getPlayerType(detective));
             verify(game).spawnDetectiveBow(location, detectiveId);
             verify(corpses).spawn(detective);
+            sharedStates.verify(() -> PlayerStateChanger.spectatePlayer(detective));
             verify(detective.getInventory()).remove(Material.BOW);
             verify(detective.getInventory()).remove(Material.ARROW);
             assertFalse(game.giveBowIfLocValid(detective, bow));

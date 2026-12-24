@@ -29,7 +29,7 @@ public class MMGameManager implements Listener {
         MurderMysteryGame game = null;
         try {
             game = new MurderMysteryGame(map);
-            for (Player player : p) game.addPlayer(player);
+            for (Player player : p) game.addManagedPlayer(player);
             // TODO: make this based on percentages like real MM
             game.startManagedGame();
             activeGames.add(new MurderMysteryGameSession(game, map));

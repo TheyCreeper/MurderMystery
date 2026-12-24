@@ -3,13 +3,8 @@ package dev.theycreeper.murdermystery.saving;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,8 +34,8 @@ class SQLHandlerTest {
     void setUp() throws Exception {
         database = DriverManager.getConnection("jdbc:sqlite::memory:");
         try (Statement statement = database.createStatement()) {
-            statement.execute("CREATE TABLE location (id INTEGER PRIMARY KEY AUTOINCREMENT, x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL)");
-            statement.execute("CREATE TABLE player (uuid TEXT PRIMARY KEY, realname TEXT)");
+            statement.execute("CREATE TABLE mgm_player (uuid TEXT PRIMARY KEY, gamemode TEXT)");
+            statement.execute("CREATE TABLE mgm_inventory_item (uuid TEXT NOT NULL)");
         }
 
         handler = new MMSqlHandler(database, Logger.getLogger("test"));
@@ -118,11 +113,11 @@ class SQLHandlerTest {
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
         when(mysql.getCatalog()).thenReturn("murdermystery");
         when(statement.getConnection()).thenReturn(mysql);
-        when(metadata.getIndexInfo(null, null, "inventory_item", false, false)).thenReturn(indexes);
-        when(metadata.getColumns("murdermystery", null, "location", null))
+        when(metadata.getIndexInfo(null, null, "mgm_inventory_item", false, false)).thenReturn(indexes);
+        when(metadata.getColumns("murdermystery", null, "murdermystery_location", null))
                 .thenReturn(existing, missingYaw, missingPitch);
-        when(metadata.getColumns("murdermystery", null, "player", null)).thenReturn(missingGamemode);
-        when(metadata.getColumns("murdermystery", null, "map_zone", null)).thenReturn(missingMapZoneSpawnPoint);
+        when(metadata.getColumns("murdermystery", null, "mgm_player", null)).thenReturn(missingGamemode);
+        when(metadata.getColumns("murdermystery", null, "murdermystery_map_zone", null)).thenReturn(missingMapZoneSpawnPoint);
         when(existing.next()).thenReturn(true, false);
         when(existing.getString("COLUMN_NAME")).thenReturn("WORLD");
 
@@ -130,78 +125,11 @@ class SQLHandlerTest {
 
         verify(statement, atLeastOnce()).execute(contains("ENGINE=InnoDB"));
         verify(statement, never()).executeQuery(anyString());
-        verify(statement, never()).execute("ALTER TABLE location ADD COLUMN world TEXT");
-        verify(statement).execute("ALTER TABLE location ADD COLUMN yaw REAL NOT NULL DEFAULT 0");
-        verify(statement).execute("ALTER TABLE location ADD COLUMN pitch REAL NOT NULL DEFAULT 0");
-        verify(statement).execute("ALTER TABLE player ADD COLUMN gamemode TEXT");
-        verify(statement).execute("ALTER TABLE map_zone ADD COLUMN spawn_point_id INTEGER");
-    }
-
-    @Test
-    void storesTheLatestGamemodeForExistingPlayers() {
-        Player player = mock(Player.class);
-        PlayerInventory inventory = mock(PlayerInventory.class);
-        UUID uuid = UUID.randomUUID();
-        when(player.getUniqueId()).thenReturn(uuid);
-        when(player.getName()).thenReturn("player");
-        when(player.getInventory()).thenReturn(inventory);
-        when(player.getGameMode()).thenReturn(GameMode.CREATIVE, GameMode.SURVIVAL);
-        Location first = new Location(world, -3.25, 70.5, 6, 90, -15);
-        Location second = new Location(world, 10, 64, -2, 20, 5);
-        when(player.getLocation()).thenReturn(first, second);
-        handler.storeInventory(player);
-        assertEquals(GameMode.CREATIVE, handler.getPlayerGamemode(uuid));
-        assertEquals(first, handler.getPlayerLocation(uuid));
-        handler.storeInventory(player);
-        assertEquals(GameMode.SURVIVAL, handler.getPlayerGamemode(uuid));
-        assertEquals(second, handler.getPlayerLocation(uuid));
-    }
-
-    @Test
-    void playerLocationsCanBeSetAndRetrievedByUuid() {
-        UUID uuid = UUID.randomUUID();
-        UUID other = UUID.randomUUID();
-        Location first = new Location(world, -1.25, 72.5, 3.75, 35, -12);
-        Location second = new Location(world, 4, 5, 6, -90, 30);
-        assertThrows(IllegalStateException.class, () -> handler.getPlayerLocation(uuid));
-        handler.setPlayerLocation(uuid, first);
-        handler.setPlayerLocation(other, second);
-        handler.setPlayerLocation(uuid, second);
-        assertEquals(second, handler.getPlayerLocation(uuid));
-        assertEquals(second, handler.getPlayerLocation(other));
-        assertThrows(IllegalArgumentException.class,
-                () -> handler.setPlayerLocation(uuid, new Location(world, Double.NaN, 1, 2)));
-        assertEquals(second, handler.getPlayerLocation(uuid));
-        UUID worldId = world.getUID();
-        bukkit.when(() -> Bukkit.getWorld(worldId)).thenReturn(null);
-        assertThrows(IllegalStateException.class, () -> handler.getPlayerLocation(uuid));
-    }
-
-    @Test
-    void inventoryFailureRollsBackLocationAndGamemode() throws Exception {
-        Player player = mock(Player.class);
-        PlayerInventory inventory = mock(PlayerInventory.class);
-        ItemStack item = mock(ItemStack.class);
-        UUID uuid = UUID.randomUUID();
-        Location first = new Location(world, 1, 2, 3);
-        Location second = new Location(world, 8, 9, 10);
-        when(player.getUniqueId()).thenReturn(uuid);
-        when(player.getName()).thenReturn("player");
-        when(player.getInventory()).thenReturn(inventory);
-        when(player.getGameMode()).thenReturn(GameMode.SURVIVAL, GameMode.CREATIVE);
-        when(player.getLocation()).thenReturn(first, second);
-        when(inventory.getSize()).thenReturn(0, 1);
-        when(inventory.getItem(0)).thenReturn(item);
-        when(item.getType()).thenReturn(Material.GOLD_INGOT);
-        when(item.getAmount()).thenReturn(1);
-        when(item.serializeAsBytes()).thenReturn(new byte[]{1});
-        handler.storeInventory(player);
-        try (Statement statement = database.createStatement()) {
-            statement.execute("CREATE TRIGGER fail_inventory BEFORE INSERT ON inventory_item BEGIN SELECT RAISE(ABORT, 'test failure'); END");
-        }
-        assertThrows(IllegalStateException.class, () -> handler.storeInventory(player));
-        assertEquals(first, handler.getPlayerLocation(uuid));
-        assertEquals(GameMode.SURVIVAL, handler.getPlayerGamemode(uuid));
+        verify(statement, never()).execute("ALTER TABLE murdermystery_location ADD COLUMN world TEXT");
+        verify(statement).execute("ALTER TABLE murdermystery_location ADD COLUMN yaw REAL NOT NULL DEFAULT 0");
+        verify(statement).execute("ALTER TABLE murdermystery_location ADD COLUMN pitch REAL NOT NULL DEFAULT 0");
+        verify(statement).execute("ALTER TABLE mgm_player ADD COLUMN gamemode TEXT");
+        verify(statement).execute("ALTER TABLE murdermystery_map_zone ADD COLUMN spawn_point_id INTEGER");
     }
 
     @Test
@@ -239,7 +167,7 @@ class SQLHandlerTest {
         assertTrue(loaded.getAllGoldLoc().isEmpty());
         assertTrue(loaded.getOffLimits().isEmpty());
         try (Statement statement = database.createStatement();
-             var rows = statement.executeQuery("SELECT COUNT(*) FROM location")) {
+             var rows = statement.executeQuery("SELECT COUNT(*) FROM murdermystery_location")) {
             assertTrue(rows.next());
             assertEquals(3, rows.getInt(1));
         }
@@ -280,7 +208,7 @@ class SQLHandlerTest {
         assertEquals(ids.getLast(), updated.get(3));
         assertEquals(5, updated.size());
         try (Statement statement = database.createStatement();
-             ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM location")) {
+             ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM murdermystery_location")) {
             assertTrue(rows.next());
             assertEquals(5, rows.getInt(1));
         }
@@ -302,8 +230,8 @@ class SQLHandlerTest {
         List<Long> original = mapCoordinateIds("shared");
         assertEquals(original.get(0), original.get(2));
         try (Statement statement = database.createStatement()) {
-            statement.execute("INSERT INTO mm_map (id, name) VALUES (100, 'other')");
-            statement.execute("INSERT INTO map_zone (map_id, corner1, corner2, spawn_point_id) "
+            statement.execute("INSERT INTO murdermystery_mm_map (id, name) VALUES (100, 'other')");
+            statement.execute("INSERT INTO murdermystery_map_zone (map_id, corner1, corner2, spawn_point_id) "
                     + "VALUES (100, " + original.get(0) + ", " + original.get(1) + ", " + original.get(0) + ")");
         }
         zone.setCorner1(new Location(world, 2, 60, 2));
@@ -320,8 +248,8 @@ class SQLHandlerTest {
     private List<Long> mapCoordinateIds(String name) throws Exception {
         List<Long> ids = new ArrayList<>();
         try (PreparedStatement statement = database.prepareStatement("""
-                     SELECT corner1, corner2, spawn_point_id FROM map_zone WHERE map_id =
-                         (SELECT id FROM mm_map WHERE name = ?)""")) {
+                     SELECT corner1, corner2, spawn_point_id FROM murdermystery_map_zone WHERE map_id =
+                         (SELECT id FROM murdermystery_mm_map WHERE name = ?)""")) {
             statement.setString(1, name);
             try (ResultSet rows = statement.executeQuery()) {
                 assertTrue(rows.next());
@@ -329,14 +257,14 @@ class SQLHandlerTest {
             }
         }
         try (Statement statement = database.createStatement();
-             ResultSet rows = statement.executeQuery("SELECT corner1, corner2 FROM map_gold ORDER BY id")) {
+             ResultSet rows = statement.executeQuery("SELECT corner1, corner2 FROM murdermystery_map_gold ORDER BY id")) {
             while (rows.next()) {
                 ids.add(rows.getLong(1));
                 ids.add(rows.getLong(2));
             }
         }
         try (Statement statement = database.createStatement();
-             ResultSet rows = statement.executeQuery("SELECT coordinate_id FROM mm_offlimit ORDER BY id")) {
+             ResultSet rows = statement.executeQuery("SELECT coordinate_id FROM murdermystery_mm_offlimit ORDER BY id")) {
             while (rows.next()) ids.add(rows.getLong(1));
         }
         return ids;
@@ -360,7 +288,7 @@ class SQLHandlerTest {
 
         try (Statement statement = database.createStatement();
              ResultSet row = statement.executeQuery("""
-                     SELECT l.* FROM map_gold g JOIN location l ON l.id = g.corner1""")) {
+                     SELECT l.* FROM murdermystery_map_gold g JOIN murdermystery_location l ON l.id = g.corner1""")) {
             assertTrue(row.next());
             assertEquals(-3.5, row.getDouble("x"));
             assertEquals(1, row.getDouble("y"));
@@ -369,7 +297,7 @@ class SQLHandlerTest {
         }
         try (Statement statement = database.createStatement();
              ResultSet row = statement.executeQuery("""
-                     SELECT l.* FROM mm_offlimit o JOIN location l ON l.id = o.coordinate_id""")) {
+                     SELECT l.* FROM murdermystery_mm_offlimit o JOIN murdermystery_location l ON l.id = o.coordinate_id""")) {
             assertTrue(row.next());
             assertEquals(-5.75, row.getDouble("x"));
             assertEquals(-0.5, row.getDouble("y"));
@@ -425,7 +353,7 @@ class SQLHandlerTest {
         zone.addOffLimits(zone.getCorner1());
         handler.storeZone(zone);
         try (PreparedStatement statement = database.prepareStatement("""
-                UPDATE location SET world = ? WHERE id = (SELECT coordinate_id FROM mm_offlimit)""")) {
+                UPDATE murdermystery_location SET world = ? WHERE id = (SELECT coordinate_id FROM murdermystery_mm_offlimit)""")) {
             statement.setString(1, world.getUID().toString());
             statement.executeUpdate();
         }
@@ -442,7 +370,7 @@ class SQLHandlerTest {
         handler.storeZone(zone);
         Location originalCorner = zone.getCorner1();
         try (Statement statement = database.createStatement()) {
-            statement.execute("CREATE TRIGGER fail_gold BEFORE INSERT ON map_gold BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+            statement.execute("CREATE TRIGGER fail_gold BEFORE INSERT ON murdermystery_map_gold BEGIN SELECT RAISE(ABORT, 'test failure'); END");
         }
         zone.setCorner1(new Location(world, 2, 2, 3));
         zone.addGoldLocation(new Pair<>(zone.getCorner1(), zone.getCorner2()));
@@ -467,7 +395,7 @@ class SQLHandlerTest {
         zone.addOffLimits(zone.getCorner1());
         handler.storeZone(zone);
         try (Statement statement = database.createStatement()) {
-            statement.execute("DELETE FROM location WHERE id = (SELECT coordinate_id FROM mm_offlimit)");
+            statement.execute("DELETE FROM murdermystery_location WHERE id = (SELECT coordinate_id FROM murdermystery_mm_offlimit)");
         }
         assertThrows(IllegalStateException.class, () -> handler.getZone("map"));
     }

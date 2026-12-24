@@ -2,6 +2,7 @@ package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.miniGameManager.api.GameSession;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
+import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.saving.MMSqlHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -65,6 +66,35 @@ class ManagedMurderMysteryTest {
             verify(session).finish();
             provider.stop(session);
             verify(manager, never()).StopGame();
+        }
+    }
+
+    @Test
+    void removesPlayersFromTheMatchingRunningGame() {
+        MMGameManager manager = mock(MMGameManager.class);
+        MMSqlHandler database = mock(MMSqlHandler.class);
+        GameSession session = mock(GameSession.class);
+        World world = mock(World.class);
+        MurderMysteryZone zone = new MurderMysteryZone();
+        MurderMysteryGame game = mock(MurderMysteryGame.class);
+        Player player = mock(Player.class);
+        UUID playerId = UUID.randomUUID();
+        when(session.id()).thenReturn(UUID.randomUUID());
+        when(session.mapName()).thenReturn("house");
+        when(session.world()).thenReturn(world);
+        when(session.players()).thenReturn(List.of(playerId));
+        when(database.getZone("house", world)).thenReturn(zone);
+        when(manager.startManagedGame(any(), eq(zone), any())).thenReturn(true);
+        when(manager.getPlayerGame(player)).thenReturn(game);
+        try (MockedStatic<MMSqlHandler> databases = mockStatic(MMSqlHandler.class);
+             MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            databases.when(MMSqlHandler::getInstance).thenReturn(database);
+            bukkit.when(() -> Bukkit.getPlayer(playerId)).thenReturn(player);
+            ManagedMurderMystery provider = new ManagedMurderMystery(manager);
+            provider.start(session);
+            assertTrue(provider.canRemovePlayer());
+            provider.removePlayer(session, player);
+            verify(game).removePlayer(player);
         }
     }
 

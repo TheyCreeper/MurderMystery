@@ -36,6 +36,15 @@ public final class ManagedMurderMystery implements MiniGameProvider {
     @Override public int minPlayers() { return Math.max(2, ConfigHandler.getInstance().getMinPlayerCount()); }
     @Override public int maxPlayers() { return 16; }
     @Override public boolean isAvailable() { return !manager.hasActiveGame(); }
+    @Override public boolean canRemovePlayer() { return true; }
+
+    @Override
+    public void removePlayer(GameSession session, Player player) {
+        if (!session.id().equals(sessionId)) throw new IllegalStateException("Game session is not active");
+        var game = manager.getPlayerGame(player);
+        if (game == null) throw new IllegalStateException("Player is not in this game");
+        game.removePlayer(player);
+    }
 
     @Override
     public Location queueSpawn(String mapName, World world) {

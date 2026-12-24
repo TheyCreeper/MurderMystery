@@ -5,7 +5,8 @@ import dev.theycreeper.murdermystery.commands.StopMurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
-import dev.theycreeper.murdermystery.saving.MMSqlHandler;
+import dev.theycreeper.miniGameManager.manager.SQLHandler;
+import dev.theycreeper.miniGameManager.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -39,7 +40,7 @@ class GameStopTest {
         Player second = player();
         MurderMystery plugin = mock(MurderMystery.class);
         ZoneCreationManager zones = mock(ZoneCreationManager.class);
-        MMSqlHandler database = mock(MMSqlHandler.class);
+        SQLHandler database = mock(SQLHandler.class);
         Server server = mock(Server.class);
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
         World world = mock(World.class);
@@ -78,26 +79,27 @@ class GameStopTest {
         when(plugin.getServer()).thenReturn(server);
         when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
         when(zones.loadMap(map)).thenReturn(true);
-        when(database.getPlayerGamemode(first.getUniqueId())).thenReturn(GameMode.CREATIVE);
-        when(database.getPlayerGamemode(second.getUniqueId())).thenReturn(GameMode.SURVIVAL);
+        when(database.getPlayerGameMode(first.getUniqueId())).thenReturn(GameMode.CREATIVE);
+        when(database.getPlayerGameMode(second.getUniqueId())).thenReturn(GameMode.SURVIVAL);
         when(database.getPlayerLocation(first.getUniqueId())).thenReturn(firstLocation);
         when(database.getPlayerLocation(second.getUniqueId())).thenReturn(secondLocation);
         when(scheduler.runTaskTimer(eq(plugin), any(Runnable.class), eq(0L), eq(20L)))
                 .thenReturn(mock(BukkitTask.class));
         try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
-             MockedStatic<MMSqlHandler> sql = mockStatic(MMSqlHandler.class);
+             MockedStatic<SQLHandler> sql = mockStatic(SQLHandler.class);
              MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
-             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class)) {
+             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class);
+             MockedStatic<PlayerStateChanger> normalStates = mockStatic(PlayerStateChanger.class)) {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
-            sql.when(MMSqlHandler::getInstance).thenReturn(database);
+            sql.when(SQLHandler::getInstance).thenReturn(database);
             bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(first, second));
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
             stubScoreboards(bukkit);
             manager.startManagedGame(new ArrayList<>(List.of(first, second)), map, () -> {});
             MurderMysteryGame game = manager.getPlayerGame(first);
             assertTrue(new StopMurderMystery().onCommand(first, mock(Command.class), "mmstop", new String[0]));
-            states.verify(() -> PlayerStateChangerMM.normalMode(first, GameMode.CREATIVE));
-            states.verify(() -> PlayerStateChangerMM.normalMode(second, GameMode.SURVIVAL));
+            normalStates.verify(() -> PlayerStateChanger.normalMode(first, GameMode.CREATIVE));
+            normalStates.verify(() -> PlayerStateChanger.normalMode(second, GameMode.SURVIVAL));
             verify(first).setAllowFlight(false);
             verify(second).setCollidable(true);
             verify(first).teleport(firstLocation);
@@ -112,20 +114,21 @@ class GameStopTest {
         Player first = player();
         Player second = player();
         Player unprepared = player();
-        MMSqlHandler database = mock(MMSqlHandler.class);
+        SQLHandler database = mock(SQLHandler.class);
         MurderMystery plugin = mock(MurderMystery.class);
         Location secondLocation = new Location(mock(World.class), 1, 2, 3);
         when(plugin.getCorpseManager()).thenReturn(mock(CorpseManager.class));
-        when(database.getPlayerGamemode(first.getUniqueId())).thenReturn(GameMode.CREATIVE);
-        when(database.getPlayerGamemode(second.getUniqueId())).thenReturn(GameMode.SURVIVAL);
+        when(database.getPlayerGameMode(first.getUniqueId())).thenReturn(GameMode.CREATIVE);
+        when(database.getPlayerGameMode(second.getUniqueId())).thenReturn(GameMode.SURVIVAL);
         when(database.getPlayerLocation(second.getUniqueId())).thenReturn(secondLocation);
         when(second.teleport(secondLocation)).thenReturn(true);
         try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
-             MockedStatic<MMSqlHandler> sql = mockStatic(MMSqlHandler.class);
+             MockedStatic<SQLHandler> sql = mockStatic(SQLHandler.class);
              MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
-             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class)) {
+             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class);
+             MockedStatic<PlayerStateChanger> normalStates = mockStatic(PlayerStateChanger.class)) {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
-            sql.when(MMSqlHandler::getInstance).thenReturn(database);
+            sql.when(SQLHandler::getInstance).thenReturn(database);
             bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of());
             stubScoreboards(bukkit);
             MurderMysteryGame game = new MurderMysteryGame(new MurderMysteryZone());
@@ -134,13 +137,13 @@ class GameStopTest {
             game.addPlayer(unprepared);
             game.setMurderer(first);
             game.setDetective(second);
-            states.when(() -> PlayerStateChangerMM.normalMode(first, GameMode.CREATIVE))
+            normalStates.when(() -> PlayerStateChanger.normalMode(first, GameMode.CREATIVE))
                     .thenThrow(new IllegalStateException("restore failed"));
             IllegalStateException failure = assertThrows(IllegalStateException.class, game::endGame);
             assertEquals("restore failed", failure.getMessage());
-            states.verify(() -> PlayerStateChangerMM.normalMode(second, GameMode.SURVIVAL));
+            normalStates.verify(() -> PlayerStateChanger.normalMode(second, GameMode.SURVIVAL));
             verify(second).teleport(secondLocation);
-            verify(database, never()).getPlayerGamemode(unprepared.getUniqueId());
+            verify(database, never()).getPlayerGameMode(unprepared.getUniqueId());
         }
     }
 

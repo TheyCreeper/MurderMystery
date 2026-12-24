@@ -5,6 +5,12 @@ import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.PlayerType;
 import dev.theycreeper.murdermystery.model.MMPlayer;
+import dev.theycreeper.miniGameManager.manager.SQLHandler;
+import dev.theycreeper.miniGameManager.utils.PlayerStateChanger;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -19,6 +25,39 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MMGameManagerTest {
+    @Test
+    void lastInnocentLeavingEndsTheGame() {
+        MurderMystery plugin = mock(MurderMystery.class);
+        MMGameManager manager = mock(MMGameManager.class);
+        SQLHandler database = mock(SQLHandler.class);
+        Player innocent = mock(Player.class);
+        Player murderer = mock(Player.class);
+        UUID id = UUID.randomUUID();
+        Location destination = new Location(mock(World.class), 0, 64, 0);
+        when(innocent.getUniqueId()).thenReturn(id);
+        when(innocent.getLocation()).thenReturn(destination);
+        when(innocent.teleport(destination)).thenReturn(true);
+        when(database.getPlayerGameMode(id)).thenReturn(GameMode.SURVIVAL);
+        when(database.getPlayerLocation(id)).thenReturn(destination);
+        when(plugin.getGameManager()).thenReturn(manager);
+        MurderMysteryGame game = new MurderMysteryGame(new MurderMysteryZone());
+        game.getPlayerList().add(new MMPlayer(innocent));
+        MMPlayer killer = new MMPlayer(murderer);
+        killer.setPlayerType(PlayerType.murderer);
+        game.getPlayerList().add(killer);
+        try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
+             MockedStatic<SQLHandler> databases = mockStatic(SQLHandler.class);
+             MockedStatic<PlayerStateChanger> states = mockStatic(PlayerStateChanger.class);
+             MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            instance.when(MurderMystery::getInstance).thenReturn(plugin);
+            databases.when(SQLHandler::getInstance).thenReturn(database);
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of());
+            game.removePlayer(innocent);
+            verify(manager).murdererWin(game);
+            assertNull(game.getMmPlayer(innocent));
+        }
+    }
+
     @Test
     void choosesDistinctMurdererAndDetective() {
         MurderMysteryGame game = new MurderMysteryGame(new MurderMysteryZone());
@@ -106,8 +145,8 @@ class MMGameManagerTest {
             assertTrue(manager.startManagedGame(players, map, () -> {}));
             assertTrue(manager.hasActiveGame());
             MurderMysteryGame game = games.constructed().getFirst();
-            verify(game).addPlayer(player);
-            verify(game).addPlayer(member);
+            verify(game).addManagedPlayer(player);
+            verify(game).addManagedPlayer(member);
             verify(game).startManagedGame();
             assertThrows(IllegalStateException.class, () -> manager.startManagedGame(players, map, () -> {}));
             manager.StopGame();

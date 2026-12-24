@@ -4,6 +4,8 @@ import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
 import dev.theycreeper.murdermystery.saving.MMSqlHandler;
+import dev.theycreeper.miniGameManager.manager.SQLHandler;
+import dev.theycreeper.miniGameManager.utils.PlayerStateChanger;
 import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import org.bukkit.Color;
 import org.bukkit.GameMode;
@@ -98,7 +100,7 @@ class ZoneEditTest {
 
             verify(f.database).storeZone(f.map);
             assertEquals(newCorner, f.map.getCorner1());
-            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.SURVIVAL));
+            f.normalStates.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.SURVIVAL));
             verify(f.player).teleport(f.original);
             verify(f.barrier).setType(Material.AIR, false);
             assertFalse(f.manager.hasEditors());
@@ -190,7 +192,7 @@ class ZoneEditTest {
             verify(f.database, never()).storeZone(any());
             verify(f.border, times(3)).remove();
             verify(f.barrier).setType(Material.AIR, false);
-            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.SURVIVAL));
+            f.normalStates.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.SURVIVAL));
             verify(f.player).teleport(f.original);
             assertFalse(f.manager.hasEditors());
         }
@@ -222,9 +224,12 @@ class ZoneEditTest {
 
     private static class Fixture implements AutoCloseable {
         final MockedStatic<MMSqlHandler> sql = mockStatic(MMSqlHandler.class);
+        final MockedStatic<SQLHandler> playerSql = mockStatic(SQLHandler.class);
         final MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class);
+        final MockedStatic<PlayerStateChanger> normalStates = mockStatic(PlayerStateChanger.class);
         final MockedStatic<BlockDisplayHelper> displays = mockStatic(BlockDisplayHelper.class);
         final MMSqlHandler database = mock(MMSqlHandler.class);
+        final SQLHandler playerDatabase = mock(SQLHandler.class);
         final ZoneCreationManager manager = new ZoneCreationManager();
         final Player player = mock(Player.class);
         final UUID id = UUID.randomUUID();
@@ -242,11 +247,12 @@ class ZoneEditTest {
 
         Fixture() {
             sql.when(MMSqlHandler::getInstance).thenReturn(database);
+            playerSql.when(SQLHandler::getInstance).thenReturn(playerDatabase);
             displays.when(() -> BlockDisplayHelper.createDisplayHighlight(
                     any(), any(), any(), anyString(), anyBoolean())).thenReturn(List.of(border));
             when(player.getUniqueId()).thenReturn(id);
-            when(database.getPlayerGamemode(id)).thenReturn(GameMode.SURVIVAL);
-            when(database.getPlayerLocation(id)).thenReturn(original);
+            when(playerDatabase.getPlayerGameMode(id)).thenReturn(GameMode.SURVIVAL);
+            when(playerDatabase.getPlayerLocation(id)).thenReturn(original);
             when(player.teleport(original)).thenReturn(true);
             when(barrierLocation.getBlock()).thenReturn(barrier);
             when(barrier.isEmpty()).thenAnswer(invocation -> blockType.get() == Material.AIR);
@@ -266,7 +272,9 @@ class ZoneEditTest {
         @Override
         public void close() {
             displays.close();
+            normalStates.close();
             states.close();
+            playerSql.close();
             sql.close();
         }
     }
