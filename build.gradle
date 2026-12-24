@@ -7,26 +7,36 @@ group = 'dev.theycreeper'
 version = '1.0-SNAPSHOT'
 
 repositories {
-    maven { url = uri("https://maven.enginehub.org/repo/") }
     maven {
         url = uri("https://repo.papermc.io/repository/maven-public/")
         name = "papermc"
     }
 }
 
+configurations {
+    localServerPlugins {
+        transitive = false
+    }
+}
+
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.+")
-    compileOnly 'com.sk89q.worldedit:worldedit-bukkit:7.4.6'
     compileOnly 'net.dmulloy2:ProtocolLib:5.4.0'
     compileOnly 'dev.theycreeper:MiniGameManager:1.0'
+    localServerPlugins 'dev.theycreeper:MiniGameManager:1.0'
+    localServerPlugins 'dev.theycreeper:PartyLib:1.0'
     implementation 'com.google.code.gson:gson:2.15.0'
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")
     testImplementation 'org.junit.jupiter:junit-jupiter:5.13.3'
     testImplementation 'org.mockito:mockito-core:5.22.0'
     testImplementation 'dev.theycreeper:MiniGameManager:1.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testImplementation 'com.sk89q.worldedit:worldedit-bukkit:7.4.6'
     testRuntimeOnly 'org.xerial:sqlite-jdbc:3.49.1.0'
+}
+
+tasks.register('installLocalServerPlugins', Copy) {
+    from configurations.localServerPlugins
+    into layout.projectDirectory.dir('run/plugins')
 }
 
 tasks {
@@ -38,6 +48,7 @@ tasks {
         // This is the only required configuration besides applying the plugin.
         // Your plugin's jar (or shadowJar if present) will be used automatically.
         minecraftVersion("26.3")
+        dependsOn tasks.named('installLocalServerPlugins')
     }
 }
 

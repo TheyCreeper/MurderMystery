@@ -2,6 +2,7 @@ package dev.theycreeper.murdermystery;
 
 import dev.theycreeper.murdermystery.commands.*;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
+import dev.theycreeper.murdermystery.saving.MMSqlHandler;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import dev.theycreeper.murdermystery.listeners.*;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
@@ -9,7 +10,6 @@ import dev.theycreeper.murdermystery.manager.MMGameManager;
 import dev.theycreeper.murdermystery.manager.ManagedMurderMystery;
 import dev.theycreeper.murdermystery.manager.ZoneCreationManager;
 import dev.theycreeper.murdermystery.model.CollisionTask;
-import dev.theycreeper.murdermystery.saving.SQLHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -18,14 +18,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
+import java.sql.SQLException;
 import java.util.Objects;
+import java.util.logging.Level;
 
 public class MurderMystery extends JavaPlugin implements Listener {
     private static MurderMystery instance;
     private MMGameManager gameManager;
-    private PartyManager partyManager;
     private CorpseManager corpseManager;
-    private ServerTransferManager transferManager;
     private ZoneCreationManager zoneCreationManager;
     private ItemUsedListener itemUsedListener;
     private BlockPlaceListener blockPlaceListener;
@@ -46,14 +46,6 @@ public class MurderMystery extends JavaPlugin implements Listener {
         return gameManager;
     }
 
-    public PartyManager getPartyManager() {
-        return partyManager;
-    }
-
-    public ServerTransferManager getTransferManager() {
-        return transferManager;
-    }
-
     public CorpseManager getCorpseManager() {
         return corpseManager;
     }
@@ -68,17 +60,13 @@ public class MurderMystery extends JavaPlugin implements Listener {
         itemUsedListener = new ItemUsedListener(zoneCreationManager);
         blockPlaceListener = new BlockPlaceListener();
         gameManager = new MMGameManager();
-        partyManager = new PartyManager();
         corpseManager = new CorpseManager(this);
-        transferManager = new ServerTransferManager(this);
-        getServer().getMessenger().registerOutgoingPluginChannel(this, ServerTransferManager.CHANNEL);
         zoneCreationManager = new ZoneCreationManager();
         playerLeaveListener = new OnPlayerLeaveListener();
         itemDisplayCollideListener = new ItemDisplayCollideListener();
         playerJoinListener = new PlayerJoinListener();
         getServer().getPluginManager().registerEvents(itemUsedListener, this);
         getServer().getPluginManager().registerEvents(blockPlaceListener, this);
-        getServer().getPluginManager().registerEvents(partyManager, this);
         getServer().getPluginManager().registerEvents(playerLeaveListener, this);
         getServer().getPluginManager().registerEvents(itemDisplayCollideListener, this);
         getServer().getPluginManager().registerEvents(playerJoinListener, this);
@@ -91,7 +79,7 @@ public class MurderMystery extends JavaPlugin implements Listener {
         handleNoCollisions();
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("MurderMystery enabled!");
-        SQLHandler.getInstance().init();
+        MMSqlHandler.getInstance().init();
         if (getServer().getPluginManager().isPluginEnabled("MiniGameManager")) {
             ManagedMurderMystery.register(this, gameManager);
             managerRegistered = true;
@@ -104,23 +92,24 @@ public class MurderMystery extends JavaPlugin implements Listener {
             ManagedMurderMystery.unregister(this);
             managerRegistered = false;
         }
-        WorldEditHelper.cancelPaste();
         if (gameManager != null && gameManager.hasActiveGame()) gameManager.StopGame();
         if (zoneCreationManager != null) {
             zoneCreationManager.cancelAllEditing();
             zoneCreationManager.clearObstructionHighlights();
         }
         corpseManager.removeAll();
+        try {
+            MMSqlHandler.getInstance().close();
+        } catch (SQLException e) {
+            getLogger().log(Level.SEVERE, "Failed to close the database connection", e);
+        }
     }
 
 
     private void registerCommands() {
-        Objects.requireNonNull(this.getCommand("mmstart")).setExecutor(new StartMurderMystery());
         Objects.requireNonNull(this.getCommand("mmstop")).setExecutor(new StopMurderMystery());
         Objects.requireNonNull(this.getCommand("mmnew")).setExecutor(new CreateNewMMZone());
         Objects.requireNonNull(this.getCommand("mmedit")).setExecutor(new MMZoneEditCommand());
-        Objects.requireNonNull(this.getCommand("mmupdatemaps")).setExecutor(new UpdateMapsCommand());
-        Objects.requireNonNull(this.getCommand("mmverifymaps")).setExecutor(new VerifyMapsCommand());
     }
 
     private void handleConfig() {

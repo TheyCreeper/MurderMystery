@@ -13,17 +13,13 @@ public class MMGameManager implements Listener {
     public record MurderMysteryGameSession(MurderMysteryGame game, MurderMysteryZone map) {
     }
 
-    public boolean StartGame(ArrayList<Player> p, MurderMysteryZone map) {
-        return startGame(p, map, false, () -> {});
-    }
-
     public boolean startManagedGame(ArrayList<Player> players, MurderMysteryZone map, Runnable onFinished) {
-        return startGame(players, map, true, onFinished);
+        return startGame(players, map, onFinished);
     }
 
     private Runnable onFinished = () -> {};
 
-    private boolean startGame(ArrayList<Player> p, MurderMysteryZone map, boolean managed, Runnable onFinished) {
+    private boolean startGame(ArrayList<Player> p, MurderMysteryZone map, Runnable onFinished) {
         if (hasActiveGame()) throw new IllegalStateException("A game is already running");
         ZoneCreationManager zones = MurderMystery.getInstance().getZoneCreationManager();
         if (zones.hasEditors()) {
@@ -35,8 +31,7 @@ public class MMGameManager implements Listener {
             game = new MurderMysteryGame(map);
             for (Player player : p) game.addPlayer(player);
             // TODO: make this based on percentages like real MM
-            if (managed) game.startManagedGame();
-            else game.startQueue();
+            game.startManagedGame();
             activeGames.add(new MurderMysteryGameSession(game, map));
             this.onFinished = onFinished;
         } catch (RuntimeException e) {

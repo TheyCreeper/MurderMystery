@@ -1,12 +1,12 @@
 package dev.theycreeper.murdermystery.model;
 
+import dev.theycreeper.miniGameManager.manager.SQLHandler;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.listeners.DetectiveArrowListener;
 import dev.theycreeper.murdermystery.listeners.ItemCollectListener;
 import dev.theycreeper.murdermystery.listeners.PlayerKillListener;
-import dev.theycreeper.murdermystery.utils.ConfigHandler;
-import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
-import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.saving.MMSqlHandler;
+import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import dev.theycreeper.murdermystery.utils.RechargeManager;
 import dev.theycreeper.murdermystery.utils.MethodHelper;
 import org.bukkit.*;
@@ -29,13 +29,12 @@ import org.joml.AxisAngle4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,7 +42,7 @@ public class MurderMysteryGame implements Listener {
     private static final int MAX_SPAWN_SEARCH_BLOCKS = 100_000;
     private BukkitRunnable ticker, goldSpawner;
     List<MMPlayer> playerList = new ArrayList<MMPlayer>();
-    int playersLeft, murdererKills, goldTickCounter, minPlayerCount;
+    int playersLeft, murdererKills, goldTickCounter;
     MMTimer mmTimer;
     private List<Listener> eventListeners = new ArrayList<Listener>();
     private final List<UUID> corpses = new ArrayList<>();
@@ -58,15 +57,13 @@ public class MurderMysteryGame implements Listener {
                     ChatColor.GRAY + "Throw recharging: " + ChatColor.YELLOW + seconds + "s"),
             player -> MethodHelper.sendActionBar(player, ChatColor.GREEN + "Throw ready!"), player -> {
     });
-    private boolean isQueuing = true;
 
     public MurderMysteryGame(MurderMysteryZone zone) {
         eventListeners.add(new ItemCollectListener(this));
         eventListeners.add(new PlayerKillListener(this));
         eventListeners.add(detectiveArrowListener);
-        minPlayerCount = ConfigHandler.getInstance().getMinPlayerCount();
         this.zone = zone;
-        mmTimer = new MMTimer(0, ConfigHandler.getInstance().getQueueTime());
+        mmTimer = new MMTimer(0, 0);
     }
 
     /* Get/Set methods and general utils stuff. Not actual game logic */
@@ -110,7 +107,7 @@ public class MurderMysteryGame implements Listener {
         MMPlayer mmPlayer = getMmPlayer(p);
         preparePlayer(p);
         mmPlayer.setPlayerType(PlayerType.murderer);
-        PlayerStateChanger.pushInventoryPlayerMurderer(p);
+        PlayerStateChangerMM.pushInventoryPlayerMurderer(p);
         p.sendTitle(
                 ChatColor.RED + "Murderer!",   // Main title
                 ChatColor.GRAY + "Kill all innocents", // Subtitle (or "" / null)
@@ -126,7 +123,7 @@ public class MurderMysteryGame implements Listener {
             preparePlayer(p);
         }
         mmPlayer.setPlayerType(PlayerType.detective);
-        PlayerStateChanger.pushInventoryPlayerDetective(p);
+        PlayerStateChangerMM.pushInventoryPlayerDetective(p);
         p.sendTitle(
                 ChatColor.AQUA + "Detective!",   // Main title
                 ChatColor.GRAY + "Find and shoot the murderer", // Subtitle (or "" / null)
@@ -145,7 +142,7 @@ public class MurderMysteryGame implements Listener {
             if (mmPlayer.getPlayerType() != PlayerType.detective && mmPlayer.getPlayerType() != PlayerType.murderer) {
                 preparePlayer(mmPlayer.getPlayer());
                 mmPlayer.setPlayerType(PlayerType.innocent);
-                PlayerStateChanger.pushInventoryInnocent(mmPlayer.getPlayer());
+                PlayerStateChangerMM.pushInventoryInnocent(mmPlayer.getPlayer());
                 mmPlayer.getPlayer().sendTitle(
                         ChatColor.AQUA + "Innocent!",   // Main title
                         ChatColor.GRAY + "Don't get killed by the murderer!", // Subtitle (or "" / null)
@@ -248,13 +245,8 @@ public class MurderMysteryGame implements Listener {
         return toRet;
     }
 
-    public void startQueue() {
-        startTicker();
-    }
-
     public void startManagedGame() {
         if (playerList.size() < 2) throw new IllegalStateException("At least two players are required");
-        isQueuing = false;
         startGame();
         startTicker();
     }
@@ -294,7 +286,6 @@ public class MurderMysteryGame implements Listener {
         }
 
         Set<Location> spawns = new HashSet<>();
-        Map<Long, Integer> highestSolidBlocks = new HashMap<>();
         int mapMinY = Math.min(mapCorner1.getBlockY(), mapCorner2.getBlockY());
         int mapMaxY = Math.max(mapCorner1.getBlockY(), mapCorner2.getBlockY());
         for (Pair<Location, Location> area : goldAreas) {
@@ -309,12 +300,12 @@ public class MurderMysteryGame implements Listener {
             int maxZ = Math.max(first.getBlockZ(), second.getBlockZ());
             for (long x = minX; x <= maxX; x++) {
                 for (long z = minZ; z <= maxZ; z++) {
-                    addSafeSpawn(spawns, highestSolidBlocks, world, (int) x, (int) y, (int) z);
+                    addSafeSpawn(spawns, world, (int) x, (int) y, (int) z);
                 }
             }
         }
         if (spawns.size() < playerList.size()) {
-            throw new IllegalStateException("Not enough distinct safe covered spawns in the gold areas for all players");
+            throw new IllegalStateException("Not enough distinct safe spawns in the gold areas for all players");
         }
 
         List<Location> candidates = new ArrayList<>(spawns);
@@ -367,8 +358,7 @@ public class MurderMysteryGame implements Listener {
         }
     }
 
-    private void addSafeSpawn(Set<Location> spawns, Map<Long, Integer> highestSolidBlocks,
-                              World world, int x, int y, int z) {
+    private void addSafeSpawn(Set<Location> spawns, World world, int x, int y, int z) {
         Location location = new Location(world, x + 0.5, y, z + 0.5);
         if (!world.getWorldBorder().isInside(location)) return;
         Block floor = world.getBlockAt(x, y - 1, z);
@@ -377,15 +367,6 @@ public class MurderMysteryGame implements Listener {
                 || floorType == Material.CACTUS || floorType == Material.CAMPFIRE
                 || floorType == Material.SOUL_CAMPFIRE) return;
         if (!world.getBlockAt(x, y, z).isEmpty() || !world.getBlockAt(x, y + 1, z).isEmpty()) return;
-        long column = ((long) x << 32) | (z & 0xffffffffL);
-        int highestSolid = highestSolidBlocks.computeIfAbsent(column, key -> {
-            for (int height = world.getHighestBlockYAt(x, z); height >= world.getMinHeight(); height--) {
-                Block block = world.getBlockAt(x, height, z);
-                if (block.isSolid() && block.getType() != Material.BARRIER) return height;
-            }
-            return world.getMinHeight() - 1;
-        });
-        if (highestSolid <= y + 1) return;
         spawns.add(location);
     }
 
@@ -399,7 +380,7 @@ public class MurderMysteryGame implements Listener {
     private void restorePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         SQLHandler database = SQLHandler.getInstance();
-        PlayerStateChanger.normalMode(player, database.getPlayerGamemode(uuid));
+        PlayerStateChangerMM.normalMode(player, database.getPlayerGameMode(uuid));
         preparedPlayers.remove(uuid);
         revivePlayer(player);
         Location location = database.getPlayerLocation(uuid);
@@ -466,7 +447,7 @@ public class MurderMysteryGame implements Listener {
             player.getInventory().remove(Material.BOW);
             player.getInventory().remove(Material.ARROW);
         }
-        spectatePlayer(player);
+        PlayerStateChangerMM.spectatePlayer(player);
         player.sendTitle(
                 ChatColor.RED + "You Died!",   // Main title
                 ChatColor.GRAY + "You are now a spectator", // Subtitle (or "" / null)
@@ -477,21 +458,6 @@ public class MurderMysteryGame implements Listener {
         player.getWorld().playSound(player.getLocation(), "minecraft:entity.player.hurt", 3.0F, 1.0F);
         if (!isInnocentsLeft()) {
             MurderMystery.getInstance().getGameManager().murdererWin(this);
-        }
-    }
-
-    private void spectatePlayer(Player player) {
-        player.setHealth(20.0);
-        player.setFoodLevel(20);
-        player.setFireTicks(0);
-
-        player.setAllowFlight(true);
-        player.setFlying(true);
-
-        // 3. No collision (players/mobs won't push them, arrows/items pass through)
-        player.setCollidable(false);
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            online.hidePlayer(MurderMystery.getInstance(), player);
         }
     }
 
@@ -579,20 +545,15 @@ public class MurderMysteryGame implements Listener {
         ticker = new BukkitRunnable() {
             @Override
             public void run() {
-                if (!isQueuing) {
-                    // Tick the timer
-                    mmTimer.tick();
-                    // Tick the scoreboards
-                    boolean detectiveAlive = playerList.stream().anyMatch(player ->
-                            player.getPlayerType() == PlayerType.detective
-                                    && player.getPlayerState() == PlayerState.alive);
-                    String detectiveState = detectiveAlive ? "Alive" : droppedBow != null ? "Bow dropped" : "Dead";
-                    for (MMPlayer mmPlayer : playerList) {
-                        setScoreboard(mmPlayer, playersLeft, mmTimer.toString(), detectiveState, zone.getMapName());
-                    }
-                    // Tick the gold
-                    tickGold();
-                } else refreshQueue();
+                mmTimer.tick();
+                boolean detectiveAlive = playerList.stream().anyMatch(player ->
+                        player.getPlayerType() == PlayerType.detective
+                                && player.getPlayerState() == PlayerState.alive);
+                String detectiveState = detectiveAlive ? "Alive" : droppedBow != null ? "Bow dropped" : "Dead";
+                for (MMPlayer mmPlayer : playerList) {
+                    setScoreboard(mmPlayer, playersLeft, mmTimer.toString(), detectiveState, zone.getMapName());
+                }
+                tickGold();
             }
         };
 
@@ -605,22 +566,6 @@ public class MurderMysteryGame implements Listener {
             ticker.cancel();
             ticker = null;
         }
-    }
-
-    public void refreshQueue() {
-        if (playerList.size() < minPlayerCount) {
-            for (MMPlayer mmPlayer : playerList) {
-                setQueueScoreboard(mmPlayer, playerList.size(), "Waiting for players", zone.getMapName());
-                return;
-            }
-        } else if (mmTimer.seconds <= 0) {
-            isQueuing = false;
-            startGame();
-        }
-        for (MMPlayer mmPlayer : playerList) {
-            setQueueScoreboard(mmPlayer, playerList.size(), mmTimer.toString(), zone.getMapName());
-        }
-        mmTimer.tick();
     }
 
     /// Scoreboards
@@ -654,30 +599,6 @@ public class MurderMysteryGame implements Listener {
         detectiveLine.setScore(1);
         Score mapLine = objective.getScore(ChatColor.YELLOW + "Map: " + ChatColor.GREEN + mapName);
         detectiveLine.setScore(1);
-
-        p.getPlayer().setScoreboard(board);
-    }
-
-    public static void setQueueScoreboard(MMPlayer p, int queuedPlayers, String timeLeft, String mapName) {
-        ScoreboardManager manager = Bukkit.getScoreboardManager();
-        if (manager == null) {
-            return;
-        }
-
-        Scoreboard board = manager.getNewScoreboard();
-        Objective objective = board.registerNewObjective(
-                "serverInfo",
-                "dummy",
-                ChatColor.GOLD + "Murder mystery game"
-        );
-        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
-
-        Score innocentsLeft = objective.getScore(ChatColor.YELLOW + "Players: " + ChatColor.GREEN + queuedPlayers);
-        innocentsLeft.setScore(1);
-        Score timeLeftLine = objective.getScore(ChatColor.YELLOW + "Game starts in: " + ChatColor.GREEN + timeLeft);
-        timeLeftLine.setScore(1);
-        Score mapLine = objective.getScore(ChatColor.YELLOW + "Map: " + ChatColor.GREEN + mapName);
-        mapLine.setScore(1);
 
         p.getPlayer().setScoreboard(board);
     }

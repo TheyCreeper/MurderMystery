@@ -1,17 +1,18 @@
 package dev.theycreeper.murdermystery.manager;
 
+import dev.theycreeper.miniGameManager.manager.SQLHandler;
 import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
-import dev.theycreeper.murdermystery.saving.SQLHandler;
-import dev.theycreeper.murdermystery.utils.ConfigHandler;
-import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
+import dev.theycreeper.murdermystery.saving.MMSqlHandler;
+import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.*;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 
+import java.sql.SQLException;
 import java.util.*;
 
 public class ZoneCreationManager {
@@ -285,11 +286,9 @@ public class ZoneCreationManager {
 
     /// Set player mode
     public void setZoneCreationMode(Player player, String mapName) {
-        requireOriginServer();
-        if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
-        if (SQLHandler.getInstance().getMurderMysteryZones().contains(mapName)) {
-            setZoneEditMode(player, SQLHandler.getInstance().getZone(mapName));
+        if (MMSqlHandler.getInstance().getMurderMysteryZones().contains(mapName)) {
+            setZoneEditMode(player, MMSqlHandler.getInstance().getZone(mapName));
         } else {
             MurderMysteryZone newZone = new MurderMysteryZone();
             newZone.setMapName(mapName);
@@ -298,8 +297,6 @@ public class ZoneCreationManager {
     }
 
     public void setZoneEditMode(Player player, MurderMysteryZone map) {
-        requireOriginServer();
-        if (WorldEditHelper.isPasting()) throw new IllegalStateException("Wait for the map update to finish");
         if (hasEditors()) throw new IllegalStateException("Another map is already being edited");
         if (!loadMap(map)) {
             throw new IllegalStateException("Barrier locations are obstructed and highlighted in red");
@@ -310,16 +307,16 @@ public class ZoneCreationManager {
     private void setPlayerMenu(Player p, CurrentPlayerMenu newMode) {
         switch (newMode) {
             case CurrentPlayerMenu.mainMenu -> {
-                PlayerStateChanger.PushMainMenu(p);
+                PlayerStateChangerMM.PushMainMenu(p);
             }
             case CurrentPlayerMenu.goldZoneEdit -> {
-                PlayerStateChanger.PushGoldAreaMenu(p);
+                PlayerStateChangerMM.PushGoldAreaMenu(p);
             }
             case CurrentPlayerMenu.offLimitZoneEdit -> {
-                PlayerStateChanger.PushLimitMaker(p);
+                PlayerStateChangerMM.PushLimitMaker(p);
             }
             case CurrentPlayerMenu.zoneEdit -> {
-                PlayerStateChanger.PushSelectionMenu(p);
+                PlayerStateChangerMM.PushSelectionMenu(p);
             }
         }
         playerMode.put(p.getUniqueId(), newMode);
@@ -329,7 +326,7 @@ public class ZoneCreationManager {
         zone = map;
         boolean prepared = false;
         try {
-            PlayerStateChanger.editingMode(player);
+            PlayerStateChangerMM.editingMode(player);
             prepared = true;
             edittingPlayers.add(player.getUniqueId());
             setPlayerMenu(player, CurrentPlayerMenu.mainMenu);
@@ -356,15 +353,9 @@ public class ZoneCreationManager {
         }
     }
 
-    private void requireOriginServer() {
-        if ("destination".equals(ConfigHandler.getInstance().getServerType())) {
-            throw new IllegalStateException("Maps can only be edited on the origin server");
-        }
-    }
-
     public void saveZone(Player p) {
         try {
-            SQLHandler.getInstance().storeOrUpdateMapScheme(zone);
+            MMSqlHandler.getInstance().storeZone(zone);
         } catch (IllegalArgumentException | IllegalStateException e) {
             p.sendMessage("Could not save map: " + e.getMessage());
             return;
@@ -413,7 +404,7 @@ public class ZoneCreationManager {
     private void restorePlayer(Player player) {
         UUID uuid = player.getUniqueId();
         SQLHandler database = SQLHandler.getInstance();
-        PlayerStateChanger.normalMode(player, database.getPlayerGamemode(uuid));
+        PlayerStateChangerMM.normalMode(player, database.getPlayerGameMode(uuid));
         Location location = database.getPlayerLocation(uuid);
         if (!player.teleport(location)) {
             throw new IllegalStateException("Could not return " + player.getName() + " to their saved location");

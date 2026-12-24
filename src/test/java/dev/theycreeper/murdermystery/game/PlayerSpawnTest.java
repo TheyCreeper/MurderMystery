@@ -58,7 +58,7 @@ class PlayerSpawnTest {
             f.blocks.put("1,11,0", f.block(Material.STONE));
             Player player = f.addPlayer();
             IllegalStateException error = assertThrows(IllegalStateException.class, f.game::startGame);
-            assertTrue(error.getMessage().contains("safe covered spawn"));
+            assertTrue(error.getMessage().contains("safe spawn"));
             verify(player, never()).teleport(any(Location.class));
             verify(f.pluginManager, never()).registerEvents(any(), any());
         }
@@ -107,24 +107,19 @@ class PlayerSpawnTest {
     }
 
     @Test
-    void refusesAnExposedFloorEvenWhenThereIsHeadroom() {
+    void spawnsPlayersOnAnExposedFloorWithHeadroom() {
         try (Fixture f = new Fixture()) {
             f.floor(0, Material.STONE);
+            f.floor(1, Material.STONE);
             f.blocks.remove("0,12,0");
-            Player player = f.addPlayer();
-            assertThrows(IllegalStateException.class, f.game::startGame);
-            verify(player, never()).teleport(any(Location.class));
-        }
-    }
-
-    @Test
-    void ignoresInvisibleBarriersAsCeilings() {
-        try (Fixture f = new Fixture()) {
-            f.floor(0, Material.STONE);
-            f.blocks.put("0,12,0", f.block(Material.BARRIER));
-            Player player = f.addPlayer();
-            assertThrows(IllegalStateException.class, f.game::startGame);
-            verify(player, never()).teleport(any(Location.class));
+            f.blocks.remove("1,12,0");
+            Player first = f.addPlayer();
+            Player second = f.addPlayer();
+            f.game.startGame();
+            verify(first).teleport(argThat((Location location) ->
+                    location.getBlockX() == 0 && location.getBlockY() == 10));
+            verify(second).teleport(argThat((Location location) ->
+                    location.getBlockX() == 1 && location.getBlockY() == 10));
         }
     }
 
@@ -209,14 +204,6 @@ class PlayerSpawnTest {
             when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenAnswer(invocation ->
                     blocks.getOrDefault(invocation.getArgument(0) + "," + invocation.getArgument(1)
                             + "," + invocation.getArgument(2), air));
-            when(world.getHighestBlockYAt(anyInt(), anyInt())).thenAnswer(invocation -> {
-                int x = invocation.getArgument(0);
-                int z = invocation.getArgument(1);
-                for (int y = 16; y >= 9; y--) {
-                    if (!blocks.getOrDefault(x + "," + y + "," + z, air).isEmpty()) return y;
-                }
-                return -64;
-            });
             doNothing().when(game).setMurderer(any(Player.class));
             doNothing().when(game).setDetective(any(Player.class));
             doNothing().when(game).setInnocents(anyList());

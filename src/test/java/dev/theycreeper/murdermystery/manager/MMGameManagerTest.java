@@ -32,19 +32,6 @@ class MMGameManagerTest {
     }
 
     @Test
-    void mapPasteBlocksStartingGamesAndEditing() {
-        try (MockedStatic<WorldEditHelper> helper = mockStatic(WorldEditHelper.class)) {
-            helper.when(WorldEditHelper::isPasting).thenReturn(true);
-            assertThrows(IllegalStateException.class, () ->
-                    new MMGameManager().StartGame(new ArrayList<>(), new MurderMysteryZone()));
-            ZoneCreationManager zones = new ZoneCreationManager();
-            Player player = mock(Player.class);
-            assertThrows(IllegalStateException.class, () -> zones.setZoneCreationMode(player, "map"));
-            assertThrows(IllegalStateException.class, () -> zones.setZoneEditMode(player, new MurderMysteryZone()));
-        }
-    }
-
-    @Test
     void mapEditingBlocksStartingAnyGame() {
         MurderMystery plugin = mock(MurderMystery.class);
         ZoneCreationManager zones = mock(ZoneCreationManager.class);
@@ -53,7 +40,7 @@ class MMGameManagerTest {
         try (MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class)) {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
             assertThrows(IllegalStateException.class, () ->
-                    new MMGameManager().StartGame(new ArrayList<>(), new MurderMysteryZone()));
+                    new MMGameManager().startManagedGame(new ArrayList<>(), new MurderMysteryZone(), () -> {}));
             verify(zones, never()).loadMap(any());
         }
     }
@@ -73,7 +60,7 @@ class MMGameManagerTest {
              MockedConstruction<MurderMysteryGame> games = mockConstruction(MurderMysteryGame.class)) {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
             MMGameManager manager = new MMGameManager();
-            manager.StartGame(new ArrayList<>(List.of(first, second)), map);
+            manager.startManagedGame(new ArrayList<>(List.of(first, second)), map, () -> {});
             MurderMysteryGame game = games.constructed().getFirst();
             assertThrows(IllegalStateException.class, () -> manager.innocentsWin(mock(MurderMysteryGame.class)));
             assertTrue(manager.hasActiveGame());
@@ -116,13 +103,13 @@ class MMGameManagerTest {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
             MMGameManager manager = new MMGameManager();
             ArrayList<Player> players = new ArrayList<>(List.of(player, member));
-            assertTrue(manager.StartGame(players, map));
+            assertTrue(manager.startManagedGame(players, map, () -> {}));
             assertTrue(manager.hasActiveGame());
             MurderMysteryGame game = games.constructed().getFirst();
             verify(game).addPlayer(player);
             verify(game).addPlayer(member);
-            verify(game).startQueue();
-            assertThrows(IllegalStateException.class, () -> manager.StartGame(players, map));
+            verify(game).startManagedGame();
+            assertThrows(IllegalStateException.class, () -> manager.startManagedGame(players, map, () -> {}));
             manager.StopGame();
             assertFalse(manager.hasActiveGame());
             verify(game).endGame();
@@ -145,7 +132,6 @@ class MMGameManagerTest {
             assertTrue(manager.startManagedGame(new ArrayList<>(), map, finished));
             MurderMysteryGame game = games.constructed().getFirst();
             verify(game).startManagedGame();
-            verify(game, never()).startQueue();
             manager.StopGame();
             verify(finished, times(1)).run();
         }
@@ -164,7 +150,7 @@ class MMGameManagerTest {
              MockedConstruction<MurderMysteryGame> games = mockConstruction(MurderMysteryGame.class)) {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
             MMGameManager manager = new MMGameManager();
-            assertFalse(manager.StartGame(new ArrayList<>(List.of(player)), map));
+            assertFalse(manager.startManagedGame(new ArrayList<>(List.of(player)), map, () -> {}));
             assertFalse(manager.hasActiveGame());
             assertTrue(games.constructed().isEmpty());
             verify(zones, never()).unloadMap(map);
@@ -186,7 +172,7 @@ class MMGameManagerTest {
              MockedConstruction<MurderMysteryGame> games = mockConstruction(MurderMysteryGame.class)) {
             instance.when(MurderMystery::getInstance).thenReturn(plugin);
             MMGameManager manager = new MMGameManager();
-            manager.StartGame(new ArrayList<>(List.of(player, member)), map);
+            manager.startManagedGame(new ArrayList<>(List.of(player, member)), map, () -> {});
             doThrow(new IllegalStateException("cleanup failed")).when(games.constructed().getFirst()).endGame();
             assertThrows(IllegalStateException.class, manager::StopGame);
             verify(zones).unloadMap(map);

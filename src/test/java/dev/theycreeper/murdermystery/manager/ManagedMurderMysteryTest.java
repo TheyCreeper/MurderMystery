@@ -2,7 +2,7 @@ package dev.theycreeper.murdermystery.manager;
 
 import dev.theycreeper.miniGameManager.api.GameSession;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
-import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.saving.MMSqlHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.Location;
@@ -22,14 +22,14 @@ import static org.mockito.Mockito.*;
 class ManagedMurderMysteryTest {
     @Test
     void usesTheMurderMysteryLobbySpawnInTheCopiedWorld() {
-        SQLHandler database = mock(SQLHandler.class);
+        MMSqlHandler database = mock(MMSqlHandler.class);
         World world = mock(World.class);
         MurderMysteryZone zone = new MurderMysteryZone();
         Location spawn = new Location(world, 10.5, 65, -2.5, 90, 0);
         zone.setLobbySpawnPoint(spawn);
         when(database.getZone("house", world)).thenReturn(zone);
-        try (MockedStatic<SQLHandler> databases = mockStatic(SQLHandler.class)) {
-            databases.when(SQLHandler::getInstance).thenReturn(database);
+        try (MockedStatic<MMSqlHandler> databases = mockStatic(MMSqlHandler.class)) {
+            databases.when(MMSqlHandler::getInstance).thenReturn(database);
             ManagedMurderMystery provider = new ManagedMurderMystery(mock(MMGameManager.class));
             assertSame(spawn, provider.queueSpawn("house", world));
             assertThrows(IllegalStateException.class, () -> provider.queueSpawn("missing", world));
@@ -39,7 +39,7 @@ class ManagedMurderMysteryTest {
     @Test
     void startsWithCopiedMapAndReportsCompletion() {
         MMGameManager manager = mock(MMGameManager.class);
-        SQLHandler database = mock(SQLHandler.class);
+        MMSqlHandler database = mock(MMSqlHandler.class);
         GameSession session = mock(GameSession.class);
         World world = mock(World.class);
         MurderMysteryZone zone = new MurderMysteryZone();
@@ -52,9 +52,9 @@ class ManagedMurderMysteryTest {
         when(session.players()).thenReturn(List.of(playerId));
         when(database.getZone("house", world)).thenReturn(zone);
         when(manager.startManagedGame(any(), eq(zone), any())).thenReturn(true);
-        try (MockedStatic<SQLHandler> databases = mockStatic(SQLHandler.class);
+        try (MockedStatic<MMSqlHandler> databases = mockStatic(MMSqlHandler.class);
              MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            databases.when(SQLHandler::getInstance).thenReturn(database);
+            databases.when(MMSqlHandler::getInstance).thenReturn(database);
             bukkit.when(() -> Bukkit.getPlayer(playerId)).thenReturn(player);
             ManagedMurderMystery provider = new ManagedMurderMystery(manager);
             provider.start(session);
@@ -71,10 +71,10 @@ class ManagedMurderMysteryTest {
     @Test
     void rejectsMissingMapSettings() {
         MMGameManager manager = mock(MMGameManager.class);
-        SQLHandler database = mock(SQLHandler.class);
+        MMSqlHandler database = mock(MMSqlHandler.class);
         GameSession session = mock(GameSession.class);
-        try (MockedStatic<SQLHandler> databases = mockStatic(SQLHandler.class)) {
-            databases.when(SQLHandler::getInstance).thenReturn(database);
+        try (MockedStatic<MMSqlHandler> databases = mockStatic(MMSqlHandler.class)) {
+            databases.when(MMSqlHandler::getInstance).thenReturn(database);
             assertThrows(IllegalStateException.class, () -> new ManagedMurderMystery(manager).start(session));
             verify(manager, never()).startManagedGame(any(), any(), any());
         }

@@ -3,7 +3,7 @@ package dev.theycreeper.murdermystery.game;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.FakePlayer;
 import dev.theycreeper.murdermystery.manager.CorpseManager;
-import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
+import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import dev.theycreeper.murdermystery.model.MurderMysteryGame;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.PlayerState;
@@ -30,7 +30,7 @@ class DetectiveBowTest {
     void detectiveDeathDropsOneBowAndOnlyLivingInnocentCanPickItUp() {
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<MurderMystery> instance = mockStatic(MurderMystery.class);
-             MockedStatic<PlayerStateChanger> states = mockStatic(PlayerStateChanger.class)) {
+             MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class)) {
             MurderMystery plugin = mock(MurderMystery.class);
             CorpseManager corpses = mock(CorpseManager.class);
             FakePlayer corpse = mock(FakePlayer.class);

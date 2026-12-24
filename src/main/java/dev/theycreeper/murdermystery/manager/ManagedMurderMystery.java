@@ -5,7 +5,7 @@ import dev.theycreeper.miniGameManager.api.MiniGameProvider;
 import dev.theycreeper.miniGameManager.MiniGameManager;
 import dev.theycreeper.murdermystery.MurderMystery;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
-import dev.theycreeper.murdermystery.saving.SQLHandler;
+import dev.theycreeper.murdermystery.saving.MMSqlHandler;
 import dev.theycreeper.murdermystery.utils.ConfigHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -66,7 +66,7 @@ public final class ManagedMurderMystery implements MiniGameProvider {
     }
 
     private MurderMysteryZone getMap(String mapName, World world) {
-        MurderMysteryZone map = SQLHandler.getInstance().getZone(mapName, world);
+        MurderMysteryZone map = MMSqlHandler.getInstance().getZone(mapName, world);
         if (map == null) throw new IllegalStateException("MurderMystery map settings not found: " + mapName);
         return map;
     }

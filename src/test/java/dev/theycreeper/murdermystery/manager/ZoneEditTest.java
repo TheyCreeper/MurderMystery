@@ -3,9 +3,8 @@ package dev.theycreeper.murdermystery.manager;
 import dev.theycreeper.murdermystery.model.CurrentPlayerMenu;
 import dev.theycreeper.murdermystery.model.MurderMysteryZone;
 import dev.theycreeper.murdermystery.model.Pair;
-import dev.theycreeper.murdermystery.saving.SQLHandler;
-import dev.theycreeper.murdermystery.utils.PlayerStateChanger;
-import dev.theycreeper.murdermystery.utils.ConfigHandler;
+import dev.theycreeper.murdermystery.saving.MMSqlHandler;
+import dev.theycreeper.murdermystery.utils.PlayerStateChangerMM;
 import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -76,18 +75,6 @@ class ZoneEditTest {
     }
 
     @Test
-    void destinationServersCannotCreateOrEditMaps() {
-        try (Fixture f = new Fixture(); MockedStatic<ConfigHandler> configs = mockStatic(ConfigHandler.class)) {
-            ConfigHandler config = mock(ConfigHandler.class);
-            configs.when(ConfigHandler::getInstance).thenReturn(config);
-            when(config.getServerType()).thenReturn("destination");
-            assertThrows(IllegalStateException.class, () -> f.manager.setZoneCreationMode(f.player, "new"));
-            assertThrows(IllegalStateException.class, () -> f.manager.setZoneEditMode(f.player, f.map));
-            assertFalse(f.manager.hasEditors());
-        }
-    }
-
-    @Test
     void opensExistingMapRendersAllAreasAndSavesChanges() {
         try (Fixture f = new Fixture()) {
             f.manager.setZoneEditMode(f.player, f.map);
@@ -109,9 +96,9 @@ class ZoneEditTest {
             f.manager.getZone().setCorner1(newCorner);
             f.manager.saveZone(f.player);
 
-            verify(f.database).storeOrUpdateMapScheme(f.map);
+            verify(f.database).storeZone(f.map);
             assertEquals(newCorner, f.map.getCorner1());
-            f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.SURVIVAL));
+            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.SURVIVAL));
             verify(f.player).teleport(f.original);
             verify(f.barrier).setType(Material.AIR, false);
             assertFalse(f.manager.hasEditors());
@@ -171,7 +158,7 @@ class ZoneEditTest {
             f.displays.verify(() -> BlockDisplayHelper.createDisplayHighlight(
                     spawn, spawn, Color.LIME, "spawnpoint", false));
             f.manager.saveZone(f.player);
-            verify(f.database).storeOrUpdateMapScheme(f.map);
+            verify(f.database).storeZone(f.map);
             assertEquals(spawn, f.map.getLobbySpawnPoint());
         }
     }
@@ -200,10 +187,10 @@ class ZoneEditTest {
         try (Fixture f = new Fixture()) {
             f.manager.setZoneEditMode(f.player, f.map);
             f.manager.cancelZoneEditing(f.player);
-            verify(f.database, never()).storeOrUpdateMapScheme(any());
+            verify(f.database, never()).storeZone(any());
             verify(f.border, times(3)).remove();
             verify(f.barrier).setType(Material.AIR, false);
-            f.states.verify(() -> PlayerStateChanger.normalMode(f.player, GameMode.SURVIVAL));
+            f.states.verify(() -> PlayerStateChangerMM.normalMode(f.player, GameMode.SURVIVAL));
             verify(f.player).teleport(f.original);
             assertFalse(f.manager.hasEditors());
         }
@@ -224,7 +211,7 @@ class ZoneEditTest {
     void failedSaveKeepsTheEditorOpenForCorrection() {
         try (Fixture f = new Fixture()) {
             f.manager.setZoneEditMode(f.player, f.map);
-            doThrow(new IllegalArgumentException("Invalid map")).when(f.database).storeOrUpdateMapScheme(f.map);
+            doThrow(new IllegalArgumentException("Invalid map")).when(f.database).storeZone(f.map);
             f.manager.saveZone(f.player);
             assertTrue(f.manager.isPlayerEditing(f.id));
             verify(f.player, never()).teleport(any(Location.class));
@@ -234,10 +221,10 @@ class ZoneEditTest {
     }
 
     private static class Fixture implements AutoCloseable {
-        final MockedStatic<SQLHandler> sql = mockStatic(SQLHandler.class);
-        final MockedStatic<PlayerStateChanger> states = mockStatic(PlayerStateChanger.class);
+        final MockedStatic<MMSqlHandler> sql = mockStatic(MMSqlHandler.class);
+        final MockedStatic<PlayerStateChangerMM> states = mockStatic(PlayerStateChangerMM.class);
         final MockedStatic<BlockDisplayHelper> displays = mockStatic(BlockDisplayHelper.class);
-        final SQLHandler database = mock(SQLHandler.class);
+        final MMSqlHandler database = mock(MMSqlHandler.class);
         final ZoneCreationManager manager = new ZoneCreationManager();
         final Player player = mock(Player.class);
         final UUID id = UUID.randomUUID();
@@ -254,7 +241,7 @@ class ZoneEditTest {
         final MurderMysteryZone map = new MurderMysteryZone();
 
         Fixture() {
-            sql.when(SQLHandler::getInstance).thenReturn(database);
+            sql.when(MMSqlHandler::getInstance).thenReturn(database);
             displays.when(() -> BlockDisplayHelper.createDisplayHighlight(
                     any(), any(), any(), anyString(), anyBoolean())).thenReturn(List.of(border));
             when(player.getUniqueId()).thenReturn(id);
